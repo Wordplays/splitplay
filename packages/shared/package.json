@@ -1,0 +1,22 @@
+{
+  "name": "@splitpay/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./chains": "./src/chains.ts"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test src/",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "viem": "^2.22.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}

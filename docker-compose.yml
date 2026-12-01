@@ -1,0 +1,50 @@
+# SplitPay — one-command local run: docker compose up
+# api      → http://localhost:3001  (ElysiaJS + x402, Phase 2)
+# web      → http://localhost:3000  (Next.js demo UI, Phase 4)
+# indexer  → cron-style poller (local long-run mode, Phase 3)
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: splitpay:latest
+    container_name: splitpay-api
+    command: ["sh", "-c", "cd /app/apps/api && bun run src/index.ts"]
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+      - NODE_ENV=production
+      # TODO Phase 2: x402 facilitator + signer keys via .env (never commit)
+      # - X402_FACILITATOR_URL=
+      # - RELAYER_PRIVATE_KEY=
+    restart: unless-stopped
+
+  web:
+    image: splitpay:latest
+    container_name: splitpay-web
+    command: ["sh", "-c", "cd /app/apps/web && bun run start"]
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      # TODO Phase 4: public API URL for Eden Treaty client
+      # - NEXT_PUBLIC_API_URL=http://api:3001
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  indexer:
+    image: splitpay:latest
+    container_name: splitpay-indexer
+    command: ["sh", "-c", "cd /app/apps/indexer && bun run src/index.ts"]
+    environment:
+      - NODE_ENV=production
+      # TODO Phase 3: vault address + RPC for event polling
+      # - SPLIT_VAULT_ADDRESS=
+      # - AEVUM_RPC_URL=https://rpc-test.qday.info
+      # - WEBHOOK_SECRET=
+    depends_on:
+      - api
+    restart: unless-stopped

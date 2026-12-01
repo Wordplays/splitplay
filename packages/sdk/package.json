@@ -1,0 +1,21 @@
+{
+  "name": "@splitpay/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test src/",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@splitpay/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}
