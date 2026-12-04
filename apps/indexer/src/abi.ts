@@ -1,6 +1,6 @@
 /**
- * Minimal ABI subset for indexing. Kept in sync with packages/contracts.
- * TODO (Phase 1/3): generate from SplitVault.sol compilation output.
+ * Minimal ABI subset (events only) for indexing. Kept in sync with
+ * packages/contracts/src/SplitVault.sol events.
  */
 export const SPLIT_VAULT_ABI = [
   {
@@ -9,8 +9,10 @@ export const SPLIT_VAULT_ABI = [
     inputs: [
       { name: "splitId", type: "uint256", indexed: true },
       { name: "creator", type: "address", indexed: true },
+      { name: "token", type: "address", indexed: true },
       { name: "totalAmount", type: "uint256", indexed: false },
-      { name: "expiresAt", type: "uint256", indexed: false },
+      { name: "expiresAt", type: "uint64", indexed: false },
+      { name: "participantCount", type: "uint8", indexed: false },
     ],
   },
   {
@@ -38,6 +40,14 @@ export const SPLIT_VAULT_ABI = [
       { name: "splitId", type: "uint256", indexed: true },
       { name: "payer", type: "address", indexed: true },
       { name: "amount", type: "uint256", indexed: false },
+    ],
+  },
+  {
+    type: "event",
+    name: "SplitSettled",
+    inputs: [
+      { name: "splitId", type: "uint256", indexed: true },
+      { name: "totalDistributed", type: "uint256", indexed: false },
     ],
   },
 ] as const;

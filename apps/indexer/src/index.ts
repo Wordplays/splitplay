@@ -1,32 +1,53 @@
-import { publicClient } from "./client";
-import { SPLIT_VAULT_ABI } from "./abi";
+import { Elysia } from "elysia";
+import { getLastProcessedBlock, getStore, pollOnce, refreshDerivedStatus, stats, VAULT_ADDR } from "./poller";
 
 /**
- * SplitPay Indexer — listens for SplitVault events and maintains split status.
+ * SplitPay Indexer — read API over the event store.
+ * `bun run dev` starts polling loop + HTTP server on :3002.
  *
- * Deployment targets:
- * - Local dev: long-running process (this file)
- * - Production: Cloudflare scheduled worker (cron 1–5 min) — Phase 3
- *
- * TODO (Phase 3):
- * - Persist to Workers KV / D1
- * - Webhook registry with HMAC signatures
- * - Idempotent, batched event processing
+ * Endpoints:
+ *   GET /stats           — aggregate (landing page live strip)
+ *   GET /splits          — all indexed splits
+ *   GET /splits/:id      — one split with full deposit/distribution/refund trail
+ *   POST /poll           — force a poll cycle (debug/ops)
  */
 
-export async function pollOnce(): Promise<number> {
-  // TODO: track lastProcessedBlock, fetch logs, update store
-  const block = await publicClient.getBlockNumber();
-  console.log(`[indexer] head block: ${block}`);
-  return 0;
+const INTERVAL_MS = Number(process.env.POLL_INTERVAL_MS ?? 60_000);
+
+async function pollLoop() {
+  try {
+    const r = await pollOnce();
+    refreshDerivedStatus();
+    if (r.events > 0) console.log(`[indexer] ${r.events} events (blocks ${r.fromBlock}–${r.toBlock})`);
+  } catch (err) {
+    console.error("[indexer] poll failed:", err instanceof Error ? err.message : err);
+  }
 }
 
-const isDirectRun = import.meta.main;
+const app = new Elysia({ name: "splitpay-indexer" })
+  .get("/stats", () => ({ ...stats(), lastProcessedBlock: getLastProcessedBlock() }))
+  .get("/splits", () => [...getStore().values()])
+  .get("/splits/:id", ({ params: { id }, set }) => {
+    const rec = getStore().get(id);
+    if (!rec) {
+      set.status = 404;
+      return { error: "Split not indexed (yet)" };
+    }
+    return rec;
+  })
+  .post("/poll", async ({ set }) => {
+    const r = await pollOnce();
+    refreshDerivedStatus();
+    set.status = 200;
+    return r;
+  })
+  .listen(process.env.PORT ?? 3002);
 
-if (isDirectRun) {
-  console.log(`[indexer] watching SplitVault at ${process.env.SPLIT_VAULT_ADDRESS ?? "unset"}`);
-  await pollOnce();
-  setInterval(pollOnce, 60_000);
-}
+console.log(
+  `📡 SplitPay Indexer on http://localhost:${app.server?.port} · vault ${VAULT_ADDR} · poll every ${INTERVAL_MS / 1000}s`,
+);
 
-export { SPLIT_VAULT_ABI };
+await pollLoop();
+setInterval(pollLoop, INTERVAL_MS);
+
+export type App = typeof app;

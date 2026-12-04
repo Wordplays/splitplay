@@ -64,25 +64,28 @@
 
 **Goal:** `SplitVault.sol` deployed + source-verified on Aevum explorer.
 
-- [ ] Foundry setup in `packages/contracts` (`foundry.toml` with chain 44005 config, RPC env vars)
-- [ ] `SplitVault.sol` — functions:
-  - [ ] `createSplit(recipients[], weights[], expiry)` → returns splitId, emits `SplitCreated`
-  - [ ] `deposit(splitId)` payable in tUSD8 (ERC-20 transferFrom), emits `Deposited`
-  - [ ] `distribute(splitId)` — proportional by weight, emits `Distributed` per recipient
-  - [ ] `refund(splitId)` — only after expiry, emits `Refunded`
-  - [ ] Full event emission for indexer/audit trail
-- [ ] Differentiate from OZ `PaymentSplitter`: escrow + timeout refund + events (do **not** ship a plain splitter)
-- [ ] Foundry tests:
-  - [ ] Happy path: create → deposit → distribute
-  - [ ] Weight math (rounding dust, uneven weights)
-  - [ ] Double-pay guard, non-participant pay
-  - [ ] Refund before expiry reverts / after expiry succeeds
-  - [ ] Reentrancy & zero-address edges
-- [ ] Deploy script (env-keyed, no private keys committed)
-- [ ] Deploy to Aevum testnet (chain 44005) → **verify source on explorer**
+**Status: ✅ IMPLEMENTED & TESTED — pending real deployment** (needs funded deployer wallet; tUSD8 address not yet confirmed but contract is token-agnostic).
+
+- [x] Foundry setup in `packages/contracts` (`foundry.toml` with Aevum RPC endpoint, solc 0.8.28, invariant fuzz config)
+- [x] `SplitVault.sol` — functions:
+  - [x] `createSplit(token, totalAmount, recipients[], weightsBps[], durationSeconds)` → emits `SplitCreated`
+  - [x] `deposit(splitId)` — pays exact share by weight (bps), emits `Deposited`
+  - [x] `distribute(splitId)` — proportional by weight, dust to last recipient, emits `Distributed` + `SplitSettled`
+  - [x] `refund(splitId)` — only after expiry, returns each deposit, emits `Refunded`
+  - [x] Full event emission for indexer/audit trail
+- [x] Differentiate from OZ `PaymentSplitter`: escrow lifecycle + timeout refund + events (not a plain splitter)
+- [x] Foundry tests — **25 passing** (~0.5s):
+  - [x] Happy path: create → deposit → distribute (weighted 50/30/20)
+  - [x] Weight math: rounding dust, 3-way odd total drains vault to exactly 0
+  - [x] Double-pay guard, non-participant, unknown split, deposit after expiry
+  - [x] Refund before expiry reverts / after expiry succeeds / after settle reverts
+  - [x] Validation: too few/too many participants, bad weight sum, duplicate participant, zero amount/token/duration
+  - [x] Invariants (fuzzed): vault balance ≤ escrowed sum; ids monotonic
+- [x] Deploy script (`script/Deploy.s.sol`) — verified working on local anvil (deploy + `cast call nextSplitId` = 1)
+- [ ] Deploy to Aevum testnet (chain 44005) → **verify source on explorer** ⚠️ needs funded wallet
 - [ ] Record addresses in `packages/shared/src/constants.ts` + README
 
-**Exit criteria:** verified contract address on https://explorer-test.qday.info; tests green (`forge test`).
+**Exit criteria:** verified contract address on https://explorer-test.qday.info; tests green (`forge test`). — *Tests ✅ green (25/25); address pending wallet funding.*
 
 ---
 
@@ -90,17 +93,25 @@
 
 **Goal:** pay-per-use REST API live on Cloudflare Workers.
 
-- [ ] ElysiaJS on Bun: endpoints
-  - [ ] `POST /splits` — create split (calls SplitVault via viem)
-  - [ ] `GET /splits/:id` — split status (reads indexer store)
-  - [ ] Health/meta endpoint (contract address, fee amount)
-- [ ] Type-safe client via Eden Treaty → consumed by `apps/web` and `packages/sdk`
-- [ ] x402 gating: **0.01 tUSD8 per request** via HTTP 402 flow (facilitator endpoint from starter kit)
-- [ ] Env config: `wrangler.toml` for Workers deploy; secrets via `wrangler secret put`
+**Status: ✅ CORE IMPLEMENTED & E2E-TESTED** (anvil local: POST /splits → on-chain → GET /splits/:id). Pending: x402 facilitator wiring (endpoint unconfirmed), Workers deploy.
+
+- [x] ElysiaJS on Bun: endpoints
+  - [x] `POST /splits` — validates body (weights sum 10 000 bps, 2–10 participants, expiry whitelist), relayer submits `createSplit` via viem, decodes `SplitCreated` event → returns `splitId` + `txHash` + `splitUrl`
+  - [x] `GET /splits/:id` — on-chain read (getSplit/getParticipants/weights/paidAmount) with write-through cache; returns purpose (off-chain metadata), status derivation
+  - [x] `GET /health` — service + contract status
+  - [ ] `GET /stats` — placeholder until indexer store (Phase 3-lite)
+- [x] Body schemas (TypeBox) with custom error messages
+- [x] Env-overridable addresses (`SPLIT_VAULT_ADDRESS`, `USD8_ADDRESS`) for e2e against anvil
+- [x] Type-safe contracts: ABI subset in `src/vault.ts` kept in sync with SplitVault.sol
+- [x] E2E test script: `apps/api/scripts/e2e-local.sh` (anvil chain 44005 → deploy vault + mock tUSD8 → API boot → POST → GET → verify)
+- [x] Tests: store (5), vault ABI (4), config (2) — 11 passing
+- [ ] Type-safe client via Eden Treaty → consumed by `apps/web` and `packages/sdk` (Phase 4 wiring)
+- [ ] x402 gating: challenge response scaffolded (`x402Gate` module, 402 body with `accepts` per x402 v1); **real facilitator verify/settle pending endpoint from starter kit**
+- [ ] Env config: `wrangler.toml` for Workers deploy
 - [ ] Tests (Bun test / Vitest): x402 rejection (402 without payment), paid request success, validation errors
 - [ ] Bonus (judging: innovation): **dogfooding** — accumulated fees split on-chain via our own SplitVault (team/platform/rewards)
 
-**Exit criteria:** `curl` against live Workers URL: no payment → `402`; paid → `201` + splitId.
+**Exit criteria:** `curl` against live Workers URL: no payment → `402`; paid → `201` + splitId. — *Lokal (anvil): `201` + splitId ✅; Workers deploy + 402 flow pending.*
 
 ---
 
@@ -108,13 +119,20 @@
 
 **Goal:** on-chain events → queryable status + webhooks.
 
-- [ ] Cloudflare scheduled worker (cron every 1–5 min) polling `SplitCreated` / `Deposited` / `Distributed` / `Refunded`
-- [ ] Storage: Workers KV or D1 (free tier) keyed by splitId
-- [ ] Status endpoint consumed by web + landing-page live stats
-- [ ] Webhook registry: Web2 devs register URL → POST on split state change (with HMAC signature)
-- [ ] Idempotent event processing (safe re-runs)
+**Status: ✅ CORE IMPLEMENTED & E2E-TESTED** (anvil local: full lifecycle create → deposit×2 → distribute ter-index, dengan txHash + explorer link per deposit). Pending: Workers KV/D1 + webhooks.
 
-**Exit criteria:** split created via API appears in indexer status within one cron cycle.
+- [x] Event polling: `pollOnce()` via viem `getLogs` (SplitCreated/Deposited/Distributed/Refunded/SplitSettled) — idempotent via `lastProcessedBlock` watermark, `cacheTime: 0` agar blok baru tidak terlewat
+- [x] ABI sinkron dengan kontrak final (SplitCreated 3 indexed params + SplitSettled) — ABI lama menyebabkan event tak ter-decode (bug ditemukan & diperbaiki)
+- [x] In-memory store (interface-compatible dengan KV/D1 untuk upgrade Phase lanjut)
+- [x] Read API (ElysiaJS :3002): `GET /stats` (live landing-page strip), `GET /splits`, `GET /splits/:id` (full deposit/distribution/refund trail), `POST /poll` (ops/debug)
+- [x] Status derivation: `expired` dihitung off-chain tanpa tx
+- [x] E2E script: `apps/indexer/scripts/e2e-local.sh` — anvil(44005) → vault+mock deploy → API create → deposit A/B → distribute → poll → stats terisi
+- [x] Unit tests: 7 passing (log processing, akumulasi deposit, settled flip, derived expiry, stats)
+- [ ] Cloudflare scheduled worker (wrangler.toml cron) — sama `pollOnce()`
+- [ ] Storage: Workers KV or D1 (free tier) keyed by splitId
+- [ ] Webhook registry: Web2 devs register URL → POST on split state change (with HMAC signature)
+
+**Exit criteria:** split created via API appears in indexer status within one cron cycle. — *Lokal: split muncul di indexer ≤1 poll cycle ✅; Workers cron pending.*
 
 ---
 
