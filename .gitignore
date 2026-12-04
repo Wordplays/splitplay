@@ -17,6 +17,7 @@ build/
 packages/contracts/cache/
 packages/contracts/out/
 packages/contracts/broadcast/
+packages/contracts/lib/
 
 # Environment
 .env
