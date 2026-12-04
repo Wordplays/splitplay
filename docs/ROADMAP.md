@@ -136,23 +136,27 @@
 
 ---
 
-## 5. Phase 4 — Demo Web (Nov 29 – Dec 4) — follow [DESIGN.md](DESIGN.md)
+## 5. Phase 4 — Demo Web (Nov 29 – Dec 4) — follow [DESIGN.md](DESIGN.md) + [splitpay-ui-export.html](splitpay-ui-export.html)
 
 **Goal:** Flow A works end-to-end, mobile-first, every tx visible with explorer link.
 
-- [ ] Setup: Next.js + wagmi + RainbowKit (chain 44005 from `packages/shared`) + Tailwind + shadcn/ui
-- [ ] Design tokens (DESIGN.md §2): dark `#0B0F14`, teal `#00E5C7`, violet `#7C6CFF`, Inter + JetBrains Mono, 12px cards
-- [ ] Build order (priority):
-  1. [ ] `/split/new` — 3-step wizard (amount → participants/weights → rules+confirm)
-  2. [ ] `/split/[id]` — pay flow, progress bar, participant list, expiry countdown, settle moment
-  3. [ ] `/` — landing: hero + live stats strip + latest on-chain activity (from indexer)
-  4. [ ] `/api-playground` — x402 sequence visualization: `402 → paying 0.01 tUSD8 → 200` live console + cost meter
-  5. [ ] `/splits` — dashboard list + filters
-  6. [ ] `/settings/safety` — session status, spend cap meter, revoke
-- [ ] Custom components: `TxLink`, `AddressChip`, `AmountDisplay`, `StatusBadge`, `CountdownTimer`, `StepWizard`
-- [ ] Copy bank (DESIGN.md §7): wrong network, no gas (faucet link), tx pending/failed, expired, 402
-- [ ] QR sharing (`qrcode.react`), copy-link on success screen
-- [ ] Responsive check at **375px**; aria-live for tx status
+**Status: ✅ CORE IMPLEMENTED (6 routes, build green, e2e-tested against anvil + API + indexer)**
+
+- [x] Setup: Next.js 15 + Tailwind (Minimal-Ink tokens dari design export) + viem; injected-wallet hook ringan (tanpa RainbowKit — bundle kecil, addChain/switchChain otomatis ke 44005)
+- [x] Design tokens: light `#F7F7F7` canvas, ink `#1A1A1A`, action `#0066FF`, status badges (waiting amber / settled green / expired red), Mona Sans + JetBrains Mono
+- [x] Landing `/` — hero + **live stats strip dari indexer** (pulse dot) + recent on-chain activity table (tx links)
+- [x] `/split/new` — wizard 3 step (amount → participants/weights + preset Equal → rules + summary + QR success screen)
+- [x] `/split/[id]` — progress bar, participant list dengan status Paid ✓ (tx link), tombol **Pay my share / Distribute / Claim refund** (langsung on-chain via injected wallet), countdown live, QR share, deposit trail, "Split settled!" moment saat transisi waiting→settled
+- [x] `/splits` — filter All / Created by me / Participating, tabel progress + status
+- [x] `/api-playground` — endpoint docs + **Run live request** dengan console log urutan x402 (402 → pay → retry), session spend meter
+- [x] `/settings/safety` — session key status, spend cap meter, revoke button, approval history, explainer least-privilege
+- [x] Custom components: `TxLink`, `AddressChip`, `StatusBadge`, `Countdown` (live-ticking)
+- [x] Copy bank (DESIGN.md §7): no-gas → faucet link, tx failed, invalid address, empty/loading states
+- [x] QR sharing (`qrcode.react`), copy-link on success screen
+- [x] E2E verified lokal: anvil → API create (relayer) → indexer → web menampilkan split dengan deposit trail; deposit A+B+distribute → status `settled`, stats `totalDistributed: 240`
+- [ ] wagmi + RainbowKit upgrade (opsional polish)
+- [ ] Responsive check at **375px** (layout sudah mobile-first, perlu QA visual)
+- [ ] Flow B penuh di playground (butuh x402 facilitator asli)
 
 **Exit criteria:** fresh wallet can create split → second wallet pays → auto-distribute → both tx hashes visible on explorer.
 

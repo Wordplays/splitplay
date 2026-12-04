@@ -1,0 +1,116 @@
+import { aevumTestnet, txUrl, addressUrl, faucetUrl } from "@splitpay/shared";
+
+/**
+ * API client for the SplitPay API (apps/api).
+ * When NEXT_PUBLIC_API_URL is set it hits the real API; otherwise falls back
+ * to the local indexer read API for stats/splits (dev convenience).
+ */
+
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+export const INDEXER_URL = process.env.NEXT_PUBLIC_INDEXER_URL ?? "http://localhost:3002";
+
+export interface ApiParticipant {
+  address: string;
+  weightBps: number;
+  paid: boolean;
+}
+
+export interface ApiSplit {
+  id: string;
+  purpose: string | null;
+  creator: string;
+  token: string;
+  totalAmount: string;
+  deposited: string;
+  expiresAt: number;
+  status: "waiting" | "settled" | "refunded" | "expired";
+  participants: ApiParticipant[];
+}
+
+export interface CreateSplitBody {
+  purpose?: string;
+  totalAmount: string;
+  participants: Array<{ address: string; weightBps: number }>;
+  expirySeconds: number;
+}
+
+export interface CreateSplitResult {
+  txHash: string;
+  splitId?: string;
+  splitUrl?: string;
+  error?: string;
+  detail?: string;
+}
+
+export interface IndexerStats {
+  splitsCreated: number;
+  totalDistributed: string;
+  activeSplits: number;
+  lastProcessedBlock?: number;
+}
+
+export interface IndexerSplit {
+  id: string;
+  creator: string;
+  token: string;
+  totalAmount: string;
+  deposited: string;
+  expiresAt: number;
+  participantCount: number;
+  status: string;
+  deposits: Array<{ payer: string; amount: string; txHash: string; txUrl: string }>;
+  distributions: Array<{ recipient: string; amount: string; txHash: string }>;
+  refunds: Array<{ payer: string; amount: string; txHash: string }>;
+}
+
+async function getJson<T>(url: string, fallback: T): Promise<T> {
+  try {
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) return fallback;
+    return (await res.json()) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function fetchStats(): Promise<IndexerStats> {
+  return getJson<IndexerStats>(
+    `${API_URL}/stats`,
+    await getJson<IndexerStats>(`${INDEXER_URL}/stats`, {
+      splitsCreated: 0,
+      totalDistributed: "0",
+      activeSplits: 0,
+    }),
+  );
+}
+
+export async function fetchSplit(id: string): Promise<ApiSplit | null> {
+  const data = await getJson<{ split?: ApiSplit; error?: string }>(`${API_URL}/splits/${id}`, {});
+  return data.split ?? null;
+}
+
+export async function fetchIndexerSplit(id: string): Promise<IndexerSplit | null> {
+  const data = await getJson<IndexerSplit | { error: string }>(`${INDEXER_URL}/splits/${id}`, { error: "not found" } as never);
+  return (data as IndexerSplit).id ? (data as IndexerSplit) : null;
+}
+
+export async function fetchRecentSplits(): Promise<IndexerSplit[]> {
+  const data = await getJson<IndexerSplit[]>(`${INDEXER_URL}/splits`, []);
+  return Array.isArray(data) ? data.slice(-8).reverse() : [];
+}
+
+export async function createSplit(body: CreateSplitBody): Promise<CreateSplitResult> {
+  try {
+    const res = await fetch(`${API_URL}/splits`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    return data as CreateSplitResult;
+  } catch (err) {
+    return { txHash: "", error: "API unreachable", detail: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export { txUrl, addressUrl, faucetUrl, aevumTestnet };
