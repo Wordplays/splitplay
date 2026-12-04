@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "@splitpay/shared": "workspace:*",
-    "elysia": "^1.2.0"
+    "elysia": "^1.2.0",
+    "viem": "^2.22.0"
   },
   "devDependencies": {
     "typescript": "^5.7.0"

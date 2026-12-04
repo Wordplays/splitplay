@@ -10,7 +10,7 @@ describe("api shared config", () => {
     expect(aevumTestnet.id).toBe(44005);
   });
 
-  test("fee per request is 0.01 tUSD8", () => {
-    expect(API_FEE_PER_REQUEST).toBe(10_000_000n);
+  test("fee per request is 0.01 tUSD8 (6 decimals)", () => {
+    expect(API_FEE_PER_REQUEST).toBe(10_000n);
   });
 });

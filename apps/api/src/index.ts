@@ -1,43 +1,308 @@
-import { Elysia } from "elysia";
+import { Elysia, t } from "elysia";
+import { formatUnits, parseUnits, zeroAddress, parseEventLogs } from "viem";
 import {
   API_FEE_PER_REQUEST,
+  EXPIRY_OPTIONS,
+  SPLIT_LIMITS,
   SPLIT_VAULT_ADDRESS,
   USD8_ADDRESS,
+  aevumTestnet,
 } from "@splitpay/shared";
+import { SPLIT_VAULT_ABI, getRelayer, publicClient } from "./vault";
+import { getPurpose, putSplit, setPurpose, splitStatusFromChain, makeParticipants } from "./store";
 
 /**
  * SplitPay API — x402 pay-per-use split payment infrastructure.
  *
- * TODO (Phase 2):
- * - Gate endpoints with x402 (HTTP 402 + facilitator payment, 0.01 tUSD8/request)
- * - POST /splits → call SplitVault.createSplit via viem
- * - GET /splits/:id → read from indexer store
+ * Endpoints:
+ *   GET  /health        — service + contract status
+ *   GET  /splits/:id    — split status (on-chain read, write-through cache)
+ *   POST /splits        — create split via SplitVault.createSplit (relayer)
+ *   GET  /stats         — aggregate for landing-page live stats
+ *
+ * x402 gating: pending facilitator endpoint from starter kit. The gate module
+ * (x402Gate) is wired but disabled — flip X402_ENABLED=true once confirmed.
  */
+
+const X402_ENABLED = process.env.X402_ENABLED === "true";
+const FEE_USD8 = formatUnits(API_FEE_PER_REQUEST, 6); // "0.01"
+
+/** Env-overridable addresses (e2e/local testing against anvil or alt deploys). */
+const VAULT_ADDR = (process.env.SPLIT_VAULT_ADDRESS ?? SPLIT_VAULT_ADDRESS) as `0x${string}`;
+const TOKEN_ADDR = (process.env.USD8_ADDRESS ?? USD8_ADDRESS) as `0x${string}`;
+
+/** x402 gate — returns 402 challenge or null (paid/disabled). Phase 2.5 wires real verification. */
+function x402Gate(headers: Record<string, string | undefined>): { status: 402; body: object } | null {
+  if (!X402_ENABLED) return null;
+  // TODO (x402): verify X-PAYMENT header against facilitator; on failure return challenge.
+  const payment = headers["x-payment"];
+  if (!payment) {
+    return {
+      status: 402,
+      body: {
+        error: "Payment required",
+        x402Version: 1,
+        accepts: [
+          {
+            scheme: "exact",
+            network: "aevum-testnet",
+            maxAmountRequired: FEE_USD8,
+            resource: `${process.env.PUBLIC_API_URL ?? "https://api.splitpay.example"}/splits`,
+            description: "SplitPay API call — 0.01 tUSD8 per request",
+            payTo: process.env.PAY_TO_ADDRESS ?? zeroAddress,
+            asset: TOKEN_ADDR,
+          },
+        ],
+      },
+    };
+  }
+  // TODO: facilitator verify → settle → allow request
+  return null;
+}
+
+const addressType = t.RegExp(/^0x[a-fA-F0-9]{40}$/);
+
+const CreateSplitBody = t.Object({
+  purpose: t.Optional(t.String({ maxLength: 100 })),
+  totalAmount: t.String({ pattern: "^\\d+(\\.\\d+)?$" }),
+  participants: t.Array(
+    t.Object({
+      address: addressType,
+      weightBps: t.Integer({ minimum: 1, maximum: 10_000 }),
+    }),
+    { minItems: SPLIT_LIMITS.minParticipants, maxItems: SPLIT_LIMITS.maxParticipants },
+  ),
+  expirySeconds: t.Union([
+    t.Literal(EXPIRY_OPTIONS.oneHour),
+    t.Literal(EXPIRY_OPTIONS.oneDay),
+    t.Literal(EXPIRY_OPTIONS.threeDays),
+  ]),
+});
+
 const app = new Elysia({ name: "splitpay-api" })
   .get("/health", () => ({
     status: "ok",
     service: "splitpay-api",
-    chain: 44005,
+    chain: aevumTestnet.id,
+    chainName: aevumTestnet.name,
     contracts: {
-      splitVault: SPLIT_VAULT_ADDRESS,
-      usd8: USD8_ADDRESS,
+      splitVault: VAULT_ADDR,
+      usd8: TOKEN_ADDR,
     },
-    feePerRequest: API_FEE_PER_REQUEST.toString(),
-    x402: { enabled: false }, // TODO: enable after facilitator endpoint confirmed
+    feePerRequest: FEE_USD8,
+    x402: { enabled: X402_ENABLED },
   }))
-  .get("/splits/:id", ({ params: { id } }) => ({
-    // TODO: read from indexer store
-    placeholder: true,
-    splitId: id,
-  }))
-  .post("/splits", () => {
-    // TODO (Phase 2): validate body, x402 gate, call SplitVault.createSplit
-    throw new Error("Not implemented — Phase 2");
+  .get("/stats", async () => {
+    // Landing-page live stats. TODO Phase 3: aggregate from indexer store.
+    return { splitsCreated: 0, totalDistributed: "0", activeSplits: 0 };
   })
+  .get(
+    "/splits/:id",
+    async ({ params: { id }, set }) => {
+      const splitId = BigInt(id);
+
+      // Read on-chain (source of truth), write-through to store.
+      const [split, participants] = await Promise.all([
+        publicClient.readContract({
+          address: VAULT_ADDR,
+          abi: SPLIT_VAULT_ABI,
+          functionName: "getSplit",
+          args: [splitId],
+        }),
+        publicClient.readContract({
+          address: VAULT_ADDR,
+          abi: SPLIT_VAULT_ABI,
+          functionName: "getParticipants",
+          args: [splitId],
+        }),
+      ]);
+
+      const [creator, token, totalAmount, deposited, expiresAt, participantCount, statusCode] = split;
+      const weights = await Promise.all(
+        participants.map(
+          (p) =>
+            publicClient.readContract({
+              address: VAULT_ADDR,
+              abi: SPLIT_VAULT_ABI,
+              functionName: "weights",
+              args: [splitId, p],
+            }) as Promise<bigint>,
+        ),
+      );
+      const paid = await Promise.all(
+        participants.map(
+          (p) =>
+            publicClient.readContract({
+              address: VAULT_ADDR,
+              abi: SPLIT_VAULT_ABI,
+              functionName: "paidAmount",
+              args: [splitId, p],
+            }) as Promise<bigint>,
+        ),
+      );
+
+      const status = splitStatusFromChain(Number(statusCode), expiresAt);
+      const dbSplit = {
+        id,
+        creator,
+        token,
+        totalAmount,
+        deposited,
+        expiresAt: Number(expiresAt),
+        participantCount,
+        status,
+        participants: makeParticipants(
+          [...participants],
+          weights,
+          paid,
+          participants.map(() => undefined),
+        ),
+      };
+      putSplit(dbSplit as never);
+      const purpose = getPurpose(id);
+
+      set.status = 200;
+      return {
+        split: {
+          id,
+          purpose: purpose ?? null,
+          creator,
+          totalAmount: totalAmount.toString(),
+          deposited: deposited.toString(),
+          expiresAt: Number(expiresAt),
+          status,
+          participants: dbSplit.participants.map((p) => ({
+            address: p.address,
+            weightBps: p.weightBps,
+            paid: p.paid,
+          })),
+        },
+        links: {
+          explorer: `https://explorer-test.qday.info/address/${VAULT_ADDR}`,
+        },
+      };
+    },
+    {
+      response: {
+        200: t.Object({
+          split: t.Object({
+            id: t.String(),
+            purpose: t.Union([t.Null(), t.String()]),
+            creator: t.String(),
+            totalAmount: t.String(),
+            deposited: t.String(),
+            expiresAt: t.Number(),
+            status: t.String(),
+            participants: t.Array(
+              t.Object({
+                address: t.String(),
+                weightBps: t.Number(),
+                paid: t.Boolean(),
+              }),
+            ),
+          }),
+          links: t.Object({ explorer: t.String() }),
+        }),
+      },
+    },
+  )
+  .post(
+    "/splits",
+    async ({ body, headers, set }) => {
+      const gate = x402Gate(headers);
+      if (gate) {
+        set.status = 402;
+        return gate.body;
+      }
+
+      const relayer = getRelayer();
+      if (!relayer) {
+        set.status = 503;
+        return {
+          error: "Relayer not configured",
+          hint: "Set RELAYER_PRIVATE_KEY (a funded hot wallet) to enable split creation.",
+        };
+      }
+
+      const { purpose, totalAmount, participants, expirySeconds } = body;
+      if (purpose) setPurpose("pending", purpose); // TODO: set after splitId known
+
+      // Validate weights sum to 10_000 (contract reverts otherwise, fail fast here).
+      const weightSum = participants.reduce((acc, p) => acc + p.weightBps, 0);
+      if (weightSum !== SPLIT_LIMITS.maxWeight) {
+        set.status = 400;
+        return {
+          error: "Invalid weights",
+          detail: `Weights must sum to ${SPLIT_LIMITS.maxWeight} bps, got ${weightSum}.`,
+        };
+      }
+
+      try {
+        const totalAmountWei = parseUnits(totalAmount, 6); // tUSD8 assumed 6 decimals
+
+        const hash = await relayer.client.writeContract({
+          chain: aevumTestnet,
+          account: relayer.account,
+          address: VAULT_ADDR,
+          abi: SPLIT_VAULT_ABI,
+          functionName: "createSplit",
+          args: [
+            TOKEN_ADDR,
+            totalAmountWei,
+            participants.map((p) => p.address as `0x${string}`),
+            participants.map((p) => BigInt(p.weightBps)),
+            BigInt(expirySeconds),
+          ],
+        });
+
+        const receipt = await publicClient.waitForTransactionReceipt({ hash });
+        if (receipt.status !== "success") {
+          set.status = 502;
+          return { error: "Transaction reverted", txHash: hash };
+        }
+
+        // Extract splitId from SplitCreated event (topic1 = splitId).
+        let splitId: string | undefined;
+        for (const log of receipt.logs) {
+          if (log.address.toLowerCase() === VAULT_ADDR.toLowerCase() && log.topics.length >= 2) {
+            // SplitCreated is the vault's own event with an indexed uint256 first.
+            // Decode properly via viem to be safe:
+            try {
+              const parsed = parseEventLogs({ abi: SPLIT_VAULT_ABI, logs: receipt.logs });
+              const created = parsed.find((l) => l.eventName === "SplitCreated");
+              if (created) {
+                splitId = (created.args.splitId as bigint).toString();
+                if (purpose) setPurpose(splitId, purpose);
+              }
+            } catch {
+              // fallback: raw topic
+              splitId = BigInt(log.topics[1]!).toString();
+            }
+            break;
+          }
+        }
+
+        set.status = 201;
+        return {
+          txHash: hash,
+          splitId,
+          splitUrl: `${process.env.PUBLIC_WEB_URL ?? "https://splitpay.example"}/split/${splitId ?? ""}`,
+          note: splitId ? undefined : "splitId extraction pending indexer — use txHash for now",
+        };
+      } catch (err) {
+        set.status = 500;
+        return {
+          error: "createSplit failed",
+          detail: err instanceof Error ? err.message.slice(0, 300) : String(err),
+        };
+      }
+    },
+    { body: CreateSplitBody },
+  )
   .listen(process.env.PORT ?? 3001);
 
 console.log(
-  `🪙 SplitPay API running on http://localhost:${app.server?.port} (x402 gating: pending starter kit)`,
+  `🪙 SplitPay API on http://localhost:${app.server?.port} · chain ${aevumTestnet.id} · x402 ${X402_ENABLED ? "ENABLED" : "disabled (pending facilitator)"}`,
 );
 
 export type App = typeof app;
