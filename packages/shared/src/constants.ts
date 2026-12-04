@@ -3,8 +3,11 @@
  * Single source of truth for addresses & links across api, web, indexer, sdk.
  */
 
-/** Payment token: tUSD8 (testnet stablecoin). ⚠️ TBD — confirm from starter kit / Discord. */
-export const USD8_ADDRESS = "0x0000000000000000000000000000000000000000" as const; // TODO: replace
+/** Payment token: tUSD8 (testnet stablecoin, 6 decimals).
+ *  Official address from https://qday.io/official-links (Aevum · 44005).
+ *  USDC-style: EIP-2612 permit + EIP-3009 signed transfers. */
+export const USD8_ADDRESS =
+  "0x456569838f1d43009A91ebA4263147Afd7233483" as const;
 
 /** SplitVault contract address. Filled after deployment (Phase 1). */
 export const SPLIT_VAULT_ADDRESS =

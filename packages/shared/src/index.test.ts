@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { aevumTestnet } from "./chains";
-import { API_FEE_PER_REQUEST, EXPIRY_OPTIONS, SPLIT_LIMITS } from "./constants";
+import { API_FEE_PER_REQUEST, EXPIRY_OPTIONS, SPLIT_LIMITS, USD8_ADDRESS } from "./constants";
 import { addressUrl, explorerBaseUrl, faucetUrl, txUrl } from "./explorer";
 
 describe("aevumTestnet", () => {
@@ -26,6 +26,11 @@ describe("aevumTestnet", () => {
 });
 
 describe("constants", () => {
+  test("USD8_ADDRESS is the official tUSD8 on Aevum 44005", () => {
+    // Source: https://qday.io/official-links (Contract addresses table)
+    expect(USD8_ADDRESS).toBe("0x456569838f1d43009A91ebA4263147Afd7233483");
+  });
+
   test("API fee is 0.01 tUSD8 (6 decimals)", () => {
     expect(API_FEE_PER_REQUEST).toBe(10_000n);
   });
