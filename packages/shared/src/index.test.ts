@@ -27,7 +27,7 @@ describe("aevumTestnet", () => {
 
 describe("constants", () => {
   test("API fee is 0.01 tUSD8 (6 decimals)", () => {
-    expect(API_FEE_PER_REQUEST).toBe(10_000_000n);
+    expect(API_FEE_PER_REQUEST).toBe(10_000n);
   });
 
   test("expiry options are 1h / 24h / 72h", () => {

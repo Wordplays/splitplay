@@ -10,8 +10,8 @@ export const USD8_ADDRESS = "0x0000000000000000000000000000000000000000" as cons
 export const SPLIT_VAULT_ADDRESS =
   "0x0000000000000000000000000000000000000000" as const; // TODO: fill after deploy
 
-/** Fee charged per x402 API request, in tUSD8 base units (0.01 tUSD8). */
-export const API_FEE_PER_REQUEST = 10_000_000n; // tUSD8 assumed 6 decimals — confirm decimals from starter kit
+/** Fee charged per x402 API request, in tUSD8 base units (0.01 tUSD8, 6 decimals). */
+export const API_FEE_PER_REQUEST = 10_000n; // 0.01 * 1e6
 
 /** Default split expiry options, in seconds. */
 export const EXPIRY_OPTIONS = {
