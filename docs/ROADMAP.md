@@ -205,12 +205,17 @@
   - [ ] Flow B: agent pays per use via x402 (innovation path — the standout moment)
   - [ ] Flow C: timeout refund (resilience path)
 - [ ] Record 3–5 min video pitch (for top-5)
-- [ ] Submission package check:
-  - [ ] Public GitHub repo, clean history
-  - [ ] Evidence of QDay integration (verified contract, x402 usage, explorer links)
+- [ ] Submission package check (per Starter Guide V2 §5):
+  - [x] Public GitHub repo, clean history ✅ (verified: repo opens logged-out; no `.env`/keys ever committed)
+  - [x] Contract deployed on official Aevum testnet ✅ (SplitVault verified on explorer)
+  - [ ] Evidence of QDay integration (verified contract ✅, x402 usage, explorer links)
   - [ ] Live URLs + Docker image
   - [ ] Documentation complete
-  - [ ] Video uploaded
+  - [ ] **Submit at dorahacks.io/hackathon/qday BEFORE deadline** (late = not accepted; portal slow near end — submit early)
+  - [ ] Demo video link works without login (Top-5 invited to 3–5 min live call)
+- [ ] Optional/notes:
+  - [ ] WebSocket `wss://rpc-test.qday.info` available (per Starter Guide V2) — consider for indexer real-time events
+  - [ ] ERC-8004 registry (Confirmation of Payee flow, bonus criterion)
 
 ---
 
