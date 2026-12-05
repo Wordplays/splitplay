@@ -60,6 +60,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@splitpay/shared": "workspace:*",
+        "viem": "^2.22.0",
       },
       "devDependencies": {
         "typescript": "^5.7.0",
