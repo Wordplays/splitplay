@@ -174,11 +174,16 @@
 - [ ] Session-scoped agent wallets: expiry + spending caps (e.g. 0.5 tUSD8) + instant revocation
 - [ ] Approval history UI with tx links
 - [ ] Least-privilege explainer in `/settings/safety`
-- [ ] `packages/sdk`: publishable client SDK (x402 payment + API calls) — the "sellable product"
-  - [ ] README with 5-line usage example for AI agents
+- [x] `packages/sdk`: publishable client SDK (x402 payment + API calls) — the "sellable product" ✅
+  - [x] README with 5-line usage example for AI agents
   - [ ] Consider **ERC-8004** agent identity (mentioned in challenge rules)
 
-**Exit criteria:** agent can create a split via SDK with a capped session; revoke kills access instantly.
+**Shipped (commit `02e03fd`):**
+- `SplitPayClient` — full x402 flow: `402 → EIP-3009 sign → retry with X-PAYMENT` (auto, single retry); typed `health/createSplit/getSplit/stats`; `PaymentRequiredError` carries challenge for manual flows
+- `SessionWallet` — spending cap (hard, pre-sign), TTL, instant revoke; fresh throwaway key per session; `toJSON()` audit snapshot
+- `x402.ts` — EIP-712 `TransferWithAuthorization` for tUSD8; domain verified on-chain (name "tUSD8", version "2", chain 44005)
+- `webhook.ts` — timing-safe HMAC-SHA256 + replay protection (5 min tolerance)
+- 20 tests / 53 assertions green, typecheck clean, turbo 5/5 workspaces
 
 ---
 
