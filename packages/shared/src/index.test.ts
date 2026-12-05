@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { aevumTestnet } from "./chains";
-import { API_FEE_PER_REQUEST, EXPIRY_OPTIONS, SPLIT_LIMITS, USD8_ADDRESS } from "./constants";
+import {
+  API_FEE_PER_REQUEST,
+  EXPIRY_OPTIONS,
+  SPLIT_LIMITS,
+  SPLIT_VAULT_ADDRESS,
+  USD8_ADDRESS,
+} from "./constants";
 import { addressUrl, explorerBaseUrl, faucetUrl, txUrl } from "./explorer";
 
 describe("aevumTestnet", () => {
@@ -29,6 +35,12 @@ describe("constants", () => {
   test("USD8_ADDRESS is the official tUSD8 on Aevum 44005", () => {
     // Source: https://qday.io/official-links (Contract addresses table)
     expect(USD8_ADDRESS).toBe("0x456569838f1d43009A91ebA4263147Afd7233483");
+  });
+
+  test("SPLIT_VAULT_ADDRESS is the deployed & verified SplitVault on Aevum 44005", () => {
+    expect(SPLIT_VAULT_ADDRESS).toBe(
+      "0x8C07ee93faC385f15CaF644E9c976587ef6a1BF0",
+    );
   });
 
   test("API fee is 0.01 tUSD8 (6 decimals)", () => {

@@ -9,9 +9,11 @@
 export const USD8_ADDRESS =
   "0x456569838f1d43009A91ebA4263147Afd7233483" as const;
 
-/** SplitVault contract address. Filled after deployment (Phase 1). */
+/** SplitVault contract address — deployed & verified on Aevum testnet (44005).
+ *  Deploy tx: 0x91567322a73da0b56d0c123e8da24e40f284e5db068bd409f4e7213fd6a2d62a
+ *  Verified:  https://explorer-test.qday.info/address/0x8C07ee93faC385f15CaF644E9c976587ef6a1BF0 */
 export const SPLIT_VAULT_ADDRESS =
-  "0x0000000000000000000000000000000000000000" as const; // TODO: fill after deploy
+  "0x8C07ee93faC385f15CaF644E9c976587ef6a1BF0" as const;
 
 /** Fee charged per x402 API request, in tUSD8 base units (0.01 tUSD8, 6 decimals). */
 export const API_FEE_PER_REQUEST = 10_000n; // 0.01 * 1e6
