@@ -82,10 +82,15 @@
   - [x] Validation: too few/too many participants, bad weight sum, duplicate participant, zero amount/token/duration
   - [x] Invariants (fuzzed): vault balance ≤ escrowed sum; ids monotonic
 - [x] Deploy script (`script/Deploy.s.sol`) — verified working on local anvil (deploy + `cast call nextSplitId` = 1)
-- [ ] Deploy to Aevum testnet (chain 44005) → **verify source on explorer** ⚠️ needs funded wallet
-- [ ] Record addresses in `packages/shared/src/constants.ts` + README
+- [x] Deploy to Aevum testnet (chain 44005) → **source verified on explorer** ✅
+  - SplitVault: `0x8C07ee93faC385f15CaF644E9c976587ef6a1BF0`
+  - Deploy tx: `0x91567322a73da0b56d0c123e8da24e40f284e5db068bd409f4e7213fd6a2d62a`
+  - Verified: blockscout `Pass - Verified` — https://explorer-test.qday.info/address/0x8C07ee93faC385f15CaF644E9c976587ef6a1BF0
+  - Smoke test: `createSplit` #1 on-chain (tx `0xc4e40bef9e378acb973222e82053cbdf85b1f077988dccf6655c52c3aace79b6`)
+  - Actual deploy cost: ~1.65M gas (only ~1e10 wei paid — testnet base fee far below 1 gwei)
+- [x] Record addresses in `packages/shared/src/constants.ts` + README ✅ (pinned + regression test; README pending Phase docs update)
 
-**Exit criteria:** verified contract address on https://explorer-test.qday.info; tests green (`forge test`). — *Tests ✅ green (25/25); address pending wallet funding.*
+**Exit criteria:** verified contract address on https://explorer-test.qday.info; tests green (`forge test`). — ✅ **DONE**: contract verified, smoke-tested on-chain; shared tests 25/25 green.
 
 ---
 
