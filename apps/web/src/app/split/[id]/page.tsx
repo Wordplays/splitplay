@@ -37,7 +37,13 @@ export default function SplitDetailPage() {
 
   // Brief "Split settled!" celebration when the page observes waiting → settled.
   const [justSettled, setJustSettled] = useState(false);
+  // window.location only exists client-side — gate behind mounted to avoid
+  // hydration mismatch (server renders nothing, first client render would too).
+  const [mounted, setMounted] = useState(false);
   const prevStatusRef = useRef<string | null>(null);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   useEffect(() => {
     const statusNow = split?.status;
     if (prevStatusRef.current === "waiting" && statusNow === "settled") {
@@ -269,9 +275,9 @@ export default function SplitDetailPage() {
             <div>
               <div className="text-xs text-subtle">Split link</div>
               <div className="mt-2 flex items-center gap-3">
-                {typeof window !== "undefined" && (
+                {mounted && (
                   <div className="rounded border border-line bg-white p-2">
-                    <QRCodeSVG value={typeof window !== "undefined" ? window.location.href : ""} size={64} />
+                    <QRCodeSVG value={window.location.href} size={64} />
                   </div>
                 )}
                 <button onClick={() => navigator.clipboard.writeText(window.location.href)} className="btn-ghost btn-sm">

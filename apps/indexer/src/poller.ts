@@ -56,23 +56,40 @@ export async function pollOnce(vaultAddress: string = VAULT_ADDR): Promise<{
 }> {
   // cacheTime: 0 — bypass viem's block-number cache so we never miss fresh blocks.
   const head = await publicClient.getBlockNumber({ cacheTime: 0 });
-  const fromBlock = lastProcessedBlock === 0n ? (head > 500n ? head - 500n : 0n) : lastProcessedBlock + 1n;
+  // First run: start from START_BLOCK env (e.g. vault deploy block) if set,
+  // otherwise a recent window (head - 500) to avoid huge backfills by default.
+  const fromBlock =
+    lastProcessedBlock === 0n
+      ? process.env.START_BLOCK
+        ? BigInt(process.env.START_BLOCK)
+        : head > 500n
+          ? head - 500n
+          : 0n
+      : lastProcessedBlock + 1n;
 
   if (fromBlock > head) return { fromBlock: Number(fromBlock), toBlock: Number(head), events: 0 };
 
-  const logs = await publicClient.getLogs({
-    address: vaultAddress as `0x${string}`,
-    events: SPLIT_VAULT_ABI,
-    fromBlock,
-    toBlock: head,
-  });
-
-  for (const log of logs) {
-    processLog(log as unknown as DecodedLog);
+  // Aevum RPC caps eth_getLogs ranges at 1000 blocks — chunk the query.
+  const CHUNK = 1000n;
+  let cursor = fromBlock;
+  let total = 0;
+  while (cursor <= head) {
+    const to = cursor + CHUNK - 1n > head ? head : cursor + CHUNK - 1n;
+    const logs = await publicClient.getLogs({
+      address: vaultAddress as `0x${string}`,
+      events: SPLIT_VAULT_ABI,
+      fromBlock: cursor,
+      toBlock: to,
+    });
+    for (const log of logs) {
+      processLog(log as unknown as DecodedLog);
+    }
+    total += logs.length;
+    cursor = to + 1n;
   }
   lastProcessedBlock = head;
 
-  return { fromBlock: Number(fromBlock), toBlock: Number(head), events: logs.length };
+  return { fromBlock: Number(fromBlock), toBlock: Number(head), events: total };
 }
 
 function processLog(log: DecodedLog): void {

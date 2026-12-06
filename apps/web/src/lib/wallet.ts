@@ -59,8 +59,14 @@ export function useWallet(): WalletState & {
   const [balance, setBalance] = useState<bigint | null>(null);
   const [gasBalance, setGasBalance] = useState<bigint | null>(null);
   const [wrongNetwork, setWrongNetwork] = useState(false);
+  // Wallet presence must be state (not a render-time window check) — otherwise
+  // SSR renders disabled="" while the client's first render renders enabled,
+  // causing a hydration mismatch. State starts false on both, then syncs.
+  const [hasWallet, setHasWallet] = useState(false);
 
-  const hasWallet = typeof window !== "undefined" && !!window.ethereum;
+  useEffect(() => {
+    setHasWallet(!!window.ethereum);
+  }, []);
 
   const publicClient = createPublicClient({
     chain: aevumTestnet,
