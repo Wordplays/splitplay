@@ -23,7 +23,7 @@ const VAULT_ABI = parseAbi([
 
 export default function SplitDetailPage() {
   const params = useParams<{ id: string }>();
-  const id = params?.id;
+  const id = params?.id; // public UUID (URL/QR identity)
   const { address, walletClient, publicClient, refreshBalances, hasWallet, connect, gasBalance } = useWallet();
 
   const [split, setSplit] = useState<ApiSplit | null>(null);
@@ -83,8 +83,11 @@ export default function SplitDetailPage() {
     return sumW > 0 ? (total * BigInt(myShare.weightBps)) / BigInt(sumW) : 0n;
   }, [split, myShare]);
 
+  // On-chain calls need the numeric counter id, not the public UUID.
+  const numericId = split?.numericId ?? (id && /^\d+$/.test(id) ? id : null);
+
   async function action(kind: "deposit" | "distribute" | "refund") {
-    if (!walletClient || !address || !id) return;
+    if (!walletClient || !address || !numericId) return;
     setTxBusy(kind);
     setErr(null);
     try {
@@ -93,7 +96,7 @@ export default function SplitDetailPage() {
         address: VAULT,
         abi: VAULT_ABI,
         functionName: kind,
-        args: [BigInt(id)],
+        args: [BigInt(numericId)],
       } as never);
       setTxHash(hash);
       await publicClient.waitForTransactionReceipt({ hash });
@@ -134,7 +137,7 @@ export default function SplitDetailPage() {
           {/* Header */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-2xl font-semibold tracking-tight">
-              {split?.purpose || `Split #${id}`}
+              {split?.purpose || (numericId ? `Split #${numericId}` : "Split")}
             </h1>
             <StatusBadge status={status} />
           </div>

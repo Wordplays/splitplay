@@ -17,6 +17,8 @@ export interface ApiParticipant {
 
 export interface ApiSplit {
   id: string;
+  /** Numeric on-chain id (contract counter) — needed for vault ABI calls. */
+  numericId?: string;
   purpose: string | null;
   creator: string;
   token: string;
@@ -36,7 +38,10 @@ export interface CreateSplitBody {
 
 export interface CreateSplitResult {
   txHash: string;
+  /** Public UUIDv4 id (used in URLs/QR links). */
   splitId?: string;
+  /** Numeric on-chain id (contract counter) — kept for ABI calls. */
+  numericId?: string;
   splitUrl?: string;
   error?: string;
   detail?: string;
@@ -90,7 +95,14 @@ export async function fetchSplit(id: string): Promise<ApiSplit | null> {
 }
 
 export async function fetchIndexerSplit(id: string): Promise<IndexerSplit | null> {
-  const data = await getJson<IndexerSplit | { error: string }>(`${INDEXER_URL}/splits/${id}`, { error: "not found" } as never);
+  // Indexer keys splits by numeric on-chain id; resolve UUIDs via the API first.
+  let numeric = id;
+  if (!/^\d+$/.test(id)) {
+    const s = await fetchSplit(id);
+    if (!s?.numericId) return null;
+    numeric = s.numericId;
+  }
+  const data = await getJson<IndexerSplit | { error: string }>(`${INDEXER_URL}/splits/${numeric}`, { error: "not found" } as never);
   return (data as IndexerSplit).id ? (data as IndexerSplit) : null;
 }
 

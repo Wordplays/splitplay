@@ -10,7 +10,7 @@ import {
   aevumTestnet,
 } from "@splitpay/shared";
 import { SPLIT_VAULT_ABI, getRelayer, publicClient } from "./vault";
-import { getPurpose, putSplit, setPurpose, splitStatusFromChain, makeParticipants } from "./store";
+import { getPurpose, putSplit, setPurpose, publicIdFor, numericIdFor, splitStatusFromChain, makeParticipants } from "./store";
 
 /**
  * SplitPay API — x402 pay-per-use split payment infrastructure.
@@ -107,7 +107,14 @@ const app = new Elysia({ name: "splitpay-api" })
   .get(
     "/splits/:id",
     async ({ params: { id }, set }) => {
-      const splitId = BigInt(id);
+      // Accept public UUID or legacy numeric id.
+      const numeric = numericIdFor(id);
+      if (!numeric) {
+        set.status = 404;
+        return { error: "Split not found", detail: `Unknown split id ${id}.` };
+      }
+      const splitId = BigInt(numeric);
+      const publicId = publicIdFor(numeric);
 
       // Read on-chain (source of truth), write-through to store.
       const [split, participants] = await Promise.all([
@@ -151,7 +158,7 @@ const app = new Elysia({ name: "splitpay-api" })
 
       const status = splitStatusFromChain(Number(statusCode), expiresAt);
       const dbSplit = {
-        id,
+        id: publicId,
         creator,
         token,
         totalAmount,
@@ -167,12 +174,13 @@ const app = new Elysia({ name: "splitpay-api" })
         ),
       };
       putSplit(dbSplit as never);
-      const purpose = getPurpose(id);
+      const purpose = getPurpose(numeric);
 
       set.status = 200;
       return {
         split: {
-          id,
+          id: publicId,
+          numericId: numeric,
           purpose: purpose ?? null,
           creator,
           totalAmount: totalAmount.toString(),
@@ -195,6 +203,7 @@ const app = new Elysia({ name: "splitpay-api" })
         200: t.Object({
           split: t.Object({
             id: t.String(),
+            numericId: t.String(),
             purpose: t.Union([t.Null(), t.String()]),
             creator: t.String(),
             totalAmount: t.String(),
@@ -210,6 +219,10 @@ const app = new Elysia({ name: "splitpay-api" })
             ),
           }),
           links: t.Object({ explorer: t.String() }),
+        }),
+        404: t.Object({
+          error: t.String(),
+          detail: t.String(),
         }),
       },
     },
@@ -247,7 +260,6 @@ const app = new Elysia({ name: "splitpay-api" })
 
       try {
         const totalAmountWei = parseUnits(totalAmount, 6); // tUSD8 assumed 6 decimals
-
         const hash = await relayer.client.writeContract({
           chain: aevumTestnet,
           account: relayer.account,
@@ -270,7 +282,7 @@ const app = new Elysia({ name: "splitpay-api" })
         }
 
         // Extract splitId from SplitCreated event (topic1 = splitId).
-        let splitId: string | undefined;
+        let numericId: string | undefined;
         for (const log of receipt.logs) {
           if (log.address.toLowerCase() === VAULT_ADDR.toLowerCase() && log.topics.length >= 2) {
             // SplitCreated is the vault's own event with an indexed uint256 first.
@@ -279,21 +291,25 @@ const app = new Elysia({ name: "splitpay-api" })
               const parsed = parseEventLogs({ abi: SPLIT_VAULT_ABI, logs: receipt.logs });
               const created = parsed.find((l) => l.eventName === "SplitCreated");
               if (created) {
-                splitId = (created.args.splitId as bigint).toString();
-                if (purpose) setPurpose(splitId, purpose);
+                numericId = (created.args.splitId as bigint).toString();
+                if (purpose) setPurpose(numericId, purpose);
               }
             } catch {
               // fallback: raw topic
-              splitId = BigInt(log.topics[1]!).toString();
+              numericId = BigInt(log.topics[1]!).toString();
             }
             break;
           }
         }
 
+        // Public identity is a UUIDv4 mapped to the numeric on-chain id.
+        const splitId = numericId ? publicIdFor(numericId) : undefined;
+
         set.status = 201;
         return {
           txHash: hash,
           splitId,
+          numericId,
           splitUrl: `${process.env.PUBLIC_WEB_URL ?? "https://splitpay.example"}/split/${splitId ?? ""}`,
           note: splitId ? undefined : "splitId extraction pending indexer — use txHash for now",
         };
