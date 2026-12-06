@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { TxLink } from "@/components/ui";
@@ -17,6 +17,8 @@ import { SPLIT_LIMITS } from "@splitpay/shared";
 interface Part {
   address: string;
   pct: number; // display percent, normalized to 100
+  /** True for the connected creator — labeled "You (Creator)", non-removable. */
+  self?: boolean;
 }
 
 const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
@@ -36,6 +38,17 @@ export default function NewSplitPage() {
   const pctSum = participants.reduce((a, p) => a + p.pct, 0);
   const pctValid = participants.length >= SPLIT_LIMITS.minParticipants && Math.round(pctSum) === 100;
   const amountOk = amountNum > 0;
+
+  // The connected creator is a full participant: seeded into the list on
+  // connect (editable %, non-removable) and included in the on-chain call.
+  useEffect(() => {
+    if (!address) return;
+    setParticipants((ps) =>
+      ps.some((p) => p.address.toLowerCase() === address.toLowerCase())
+        ? ps
+        : [{ address, pct: Math.max(0, Math.round((100 - ps.reduce((a, p) => a + p.pct, 0)) * 10) / 10), self: true }, ...ps],
+    );
+  }, [address]);
 
   const normalizedBps = useMemo(
     () =>
@@ -173,7 +186,7 @@ export default function NewSplitPage() {
           {step === 2 && (
             <div className="space-y-5">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium">Participants ({participants.length + (address ? 1 : 0)} of {SPLIT_LIMITS.maxParticipants})</h3>
+                <h3 className="text-sm font-medium">Participants ({participants.length} of {SPLIT_LIMITS.maxParticipants})</h3>
                 <div className="flex gap-2">
                   <button
                     onClick={() => setParticipants((ps) => ps.map((p) => ({ ...p, pct: Math.round((100 / Math.max(1, ps.length)) * 10) / 10 })))}
@@ -185,21 +198,18 @@ export default function NewSplitPage() {
                 </div>
               </div>
 
-              {address && (
-                <ParticipantRow addr={address} label="You (Creator)" pct={participants.length === 0 ? 100 : undefined} locked />
-              )}
-
               {participants.map((p, i) => (
                 <ParticipantRow
                   key={p.address}
                   addr={p.address}
+                  label={p.self ? "You (Creator)" : undefined}
                   pct={p.pct}
                   onPct={(v) => setPct(i, v)}
-                  onRemove={() => setParticipants((ps) => ps.filter((_, k) => k !== i))}
+                  onRemove={p.self ? undefined : () => setParticipants((ps) => ps.filter((_, k) => k !== i))}
                 />
               ))}
 
-              {participants.length + (address ? 1 : 0) < SPLIT_LIMITS.maxParticipants && (
+              {participants.length < SPLIT_LIMITS.maxParticipants && (
                 <div>
                   <label className="text-sm font-medium">Add participant address</label>
                   <div className="mt-1.5 flex gap-2">
@@ -251,7 +261,7 @@ export default function NewSplitPage() {
                 <dl className="mt-3 space-y-1.5 text-sm">
                   <Row k="Purpose" v={purpose || "—"} />
                   <Row k="Total" v={`${fmtUsd(BigInt(Math.round(amountNum * 1e6)))} tUSD8`} />
-                  <Row k="Participants" v={String(participants.length + (address ? 1 : 0))} />
+                  <Row k="Participants" v={String(participants.length)} />
                   <Row k="Expiry" v={`${expiryHours}h (auto-refund)`} />
                   <Row k="SplitPay fee" v="0.01 tUSD8 per API call — this UI is free" />
                 </dl>
@@ -275,7 +285,7 @@ export default function NewSplitPage() {
           {step < 3 ? (
             <button
               onClick={() => setStep((s) => s + 1)}
-              disabled={(step === 1 && !amountOk) || (step === 2 && (!pctValid || participants.length + (address ? 1 : 0) < 2))}
+              disabled={(step === 1 && !amountOk) || (step === 2 && (!pctValid || participants.length < 2))}
               className="btn-primary"
             >
               {step === 2 ? "Continue to Rules" : "Next"}
@@ -300,14 +310,12 @@ function ParticipantRow({
   addr,
   label,
   pct,
-  locked,
   onPct,
   onRemove,
 }: {
   addr: string;
   label?: string;
   pct?: number;
-  locked?: boolean;
   onPct?: (v: number) => void;
   onRemove?: () => void;
 }) {
@@ -330,7 +338,6 @@ function ParticipantRow({
           min={0}
           max={100}
           value={pct ?? ""}
-          disabled={locked}
           onChange={(e) => onPct?.(Number(e.target.value))}
         />
         <span className="text-sm text-subtle">%</span>
