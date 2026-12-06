@@ -1,4 +1,5 @@
 import { Elysia, t } from "elysia";
+import { cors } from "@elysiajs/cors";
 import { formatUnits, parseUnits, zeroAddress, parseEventLogs } from "viem";
 import {
   API_FEE_PER_REQUEST,
@@ -80,6 +81,13 @@ const CreateSplitBody = t.Object({
 });
 
 const app = new Elysia({ name: "splitpay-api" })
+  // CORS: web app (localhost:3000 / deployed origin) calls this API cross-origin.
+  // Without it, the browser's OPTIONS preflight 404s and POST /splits "fails to fetch".
+  .use(cors({
+    origin: process.env.CORS_ORIGIN ?? true, // true = echo any origin (dev); set explicit origin in prod
+    methods: ["GET", "POST", "OPTIONS"],
+    allowedHeaders: ["content-type", "x-payment"],
+  }))
   .get("/health", () => ({
     status: "ok",
     service: "splitpay-api",
