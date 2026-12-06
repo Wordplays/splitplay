@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { TopNav, Footer } from "@/components/nav";
 import { StatusBadge } from "@/components/ui";
 import { useWallet, fmtUsd, short } from "@/lib/wallet";
 import { fetchRecentSplits, type IndexerSplit } from "@/lib/api";
@@ -28,8 +27,6 @@ export default function MySplitsPage() {
   }, [splits, address, tab]);
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <TopNav />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:px-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -98,7 +95,5 @@ export default function MySplitsPage() {
           </div>
         )}
       </main>
-      <Footer />
-    </div>
   );
 }

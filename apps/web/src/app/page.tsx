@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { TopNav, Footer } from "@/components/nav";
 import { StatusBadge, TxLink } from "@/components/ui";
 import { short } from "@/lib/wallet";
-import { fetchStats, fetchRecentSplits, type IndexerStats, type IndexerSplit } from "@/lib/api";import { fmtUsd } from "@/lib/wallet";
+import { fetchStats, fetchRecentSplits, type IndexerStats, type IndexerSplit } from "@/lib/api";
+import { fmtUsd } from "@/lib/wallet";
 
 /** Landing — hero + live stats strip + recent on-chain activity (design export Screen 1). */
 export default function Home() {
@@ -24,8 +24,6 @@ export default function Home() {
   const live = !!stats && stats.splitsCreated > 0;
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <TopNav />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 md:px-8">
         {/* Hero */}
@@ -130,9 +128,6 @@ export default function Home() {
           </div>
         </section>
       </main>
-
-      <Footer />
-    </div>
   );
 }
 

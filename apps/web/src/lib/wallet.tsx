@@ -1,12 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, createContext, useContext, type ReactNode } from "react";
 import { createPublicClient, createWalletClient, custom, formatUnits, http, type Address } from "viem";
 import { aevumTestnet } from "@splitpay/shared";
 
 /**
  * Minimal injected-wallet hook (MetaMask & EIP-1193 compatible).
  * Deliberately no RainbowKit: lighter bundle, faster demo, fewer moving parts.
+ *
+ * State lives in <WalletProvider> at the root layout, so connection survives
+ * client-side navigation between pages (no "connect wallet" on every page).
+ * On first load, silently reconnects via eth_accounts if previously authorized.
  */
 
 const CHAIN_ID_HEX = "0x" + aevumTestnet.id.toString(16); // 0xABE5
@@ -46,14 +50,18 @@ const ERC20_ABI = [
   },
 ] as const;
 
-export function useWallet(): WalletState & {
+interface WalletContextValue extends WalletState {
   connect: () => Promise<void>;
   refreshBalances: (addr: Address) => Promise<void>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   walletClient: () => any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   publicClient: any;
-} {
+}
+
+const WalletContext = createContext<WalletContextValue | null>(null);
+
+export function WalletProvider({ children }: { children: ReactNode }) {
   const [address, setAddress] = useState<Address | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [balance, setBalance] = useState<bigint | null>(null);
@@ -64,16 +72,16 @@ export function useWallet(): WalletState & {
   // causing a hydration mismatch. State starts false on both, then syncs.
   const [hasWallet, setHasWallet] = useState(false);
 
-  useEffect(() => {
-    setHasWallet(!!window.ethereum);
-  }, []);
-
   const publicClient = createPublicClient({
     chain: aevumTestnet,
     transport: http(process.env.NEXT_PUBLIC_RPC_URL ?? aevumTestnet.rpcUrls.default.http[0]),
   });
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  useEffect(() => {
+    setHasWallet(!!window.ethereum);
+  }, []);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const refreshBalances = useCallback(async (addr: Address): Promise<void> => {
     try {
       const [tok, gas] = await Promise.all([
@@ -85,7 +93,33 @@ export function useWallet(): WalletState & {
     } catch {
       /* balances unavailable (e.g. RPC offline) — leave as-is */
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Ensure the wallet is on Aevum (44005), prompting add/switch as needed. */
+  const ensureNetwork = useCallback(async (eth: NonNullable<Window["ethereum"]>) => {
+    const chainId = (await eth.request({ method: "eth_chainId" })) as unknown as string;
+    if (chainId.toLowerCase() !== CHAIN_ID_HEX.toLowerCase()) {
+      try {
+        await eth.request({
+          method: "wallet_switchEthereumChain",
+          params: [{ chainId: CHAIN_ID_HEX }],
+        });
+      } catch {
+        await eth.request({
+          method: "wallet_addEthereumChain",
+          params: [
+            {
+              chainId: CHAIN_ID_HEX,
+              chainName: aevumTestnet.name,
+              nativeCurrency: { name: "Test QDAY", symbol: "tQDAY", decimals: 18 },
+              rpcUrls: aevumTestnet.rpcUrls.default.http,
+              blockExplorerUrls: [aevumTestnet.blockExplorers!.default.url],
+            },
+          ],
+        });
+      }
+    }
+    setWrongNetwork(false);
   }, []);
 
   const connect = useCallback(async () => {
@@ -94,36 +128,29 @@ export function useWallet(): WalletState & {
     setConnecting(true);
     try {
       const accounts = (await eth.request({ method: "eth_requestAccounts" })) as unknown as string[];
+      await ensureNetwork(eth);
       const addr = accounts[0] as Address;
-      // Ensure we're on Aevum (44005); prompt switch if not.
-      const chainId = (await eth.request({ method: "eth_chainId" })) as unknown as string;
-      if (chainId.toLowerCase() !== CHAIN_ID_HEX.toLowerCase()) {
-        try {
-          await eth.request({
-            method: "wallet_switchEthereumChain",
-            params: [{ chainId: CHAIN_ID_HEX }],
-          });
-        } catch {
-          await eth.request({
-            method: "wallet_addEthereumChain",
-            params: [
-              {
-                chainId: CHAIN_ID_HEX,
-                chainName: aevumTestnet.name,
-                nativeCurrency: { name: "Test QDAY", symbol: "tQDAY", decimals: 18 },
-                rpcUrls: aevumTestnet.rpcUrls.default.http,
-                blockExplorerUrls: [aevumTestnet.blockExplorers!.default.url],
-              },
-            ],
-          });
-        }
-      }
-      setWrongNetwork(false);
       setAddress(addr);
       void refreshBalances(addr);
     } finally {
       setConnecting(false);
     }
+  }, [ensureNetwork, refreshBalances]);
+
+  // Silent reconnect: if the user previously authorized the app, eth_accounts
+  // returns the address without any popup — restores connection on every load.
+  useEffect(() => {
+    const eth = window.ethereum;
+    if (!eth) return;
+    eth.request({ method: "eth_accounts" })
+      .then((accounts) => {
+        const addr = (accounts as string[])[0] as Address | undefined;
+        if (addr) {
+          setAddress(addr);
+          void refreshBalances(addr);
+        }
+      })
+      .catch(() => {});
   }, [refreshBalances]);
 
   const walletClient = useCallback(() => {
@@ -150,7 +177,19 @@ export function useWallet(): WalletState & {
     };
   }, []);
 
-  return { address, connecting, balance, gasBalance, hasWallet, wrongNetwork, connect, refreshBalances, walletClient, publicClient };
+  const value: WalletContextValue = {
+    address, connecting, balance, gasBalance, hasWallet, wrongNetwork,
+    connect, refreshBalances, walletClient, publicClient,
+  };
+
+  return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
+}
+
+/** Consume global wallet state — provided by <WalletProvider> in the root layout. */
+export function useWallet(): WalletContextValue {
+  const ctx = useContext(WalletContext);
+  if (!ctx) throw new Error("useWallet must be used within <WalletProvider>");
+  return ctx;
 }
 
 /** Short helper: 0xAb…c3F4 */

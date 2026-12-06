@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
-import { TopNav, Footer } from "@/components/nav";
 import { TxLink } from "@/components/ui";
 import { useWallet, fmtUsd, short } from "@/lib/wallet";
 import { createSplit } from "@/lib/api";
@@ -354,10 +353,6 @@ function Row({ k, v }: { k: string; v: string }) {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col">
-      <TopNav />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:px-8">{children}</main>
-      <Footer />
-    </div>
   );
 }

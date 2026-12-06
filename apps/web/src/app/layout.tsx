@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 import "../globals.css";
+import { WalletProvider } from "@/lib/wallet";
+import { TopNav, Footer } from "@/components/nav";
 
 /**
  * SplitPay Web — split-bill demo UI (Next.js), styled after
  * docs/splitpay-ui-export.html ("Minimal Ink" design system).
+ *
+ * WalletProvider lives here so wallet state (address, balances) survives
+ * client-side navigation — no "connect wallet" prompt on every page.
  */
 export const metadata: Metadata = {
   title: "SplitPay — Split payments on-chain",
@@ -18,7 +23,15 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <WalletProvider>
+          <div className="flex min-h-screen flex-col">
+            <TopNav />
+            <main className="flex-1">{children}</main>
+            <Footer />
+          </div>
+        </WalletProvider>
+      </body>
     </html>
   );
 }

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import { parseAbi } from "viem";
-import { TopNav, Footer } from "@/components/nav";
 import { StatusBadge, TxLink, Countdown, AddressChip } from "@/components/ui";
 import { useWallet, fmtUsd, vaultAddress as VAULT } from "@/lib/wallet";
 import { fetchSplit, fetchIndexerSplit, type ApiSplit, type IndexerSplit } from "@/lib/api";
@@ -308,10 +307,6 @@ export default function SplitDetailPage() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col">
-      <TopNav />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:px-8">{children}</main>
-      <Footer />
-    </div>
   );
 }

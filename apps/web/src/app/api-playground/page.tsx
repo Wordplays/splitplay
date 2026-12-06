@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { TopNav, Footer } from "@/components/nav";
 import { API_URL, INDEXER_URL } from "@/lib/api";
 
 /**
@@ -64,8 +63,6 @@ export default function PlaygroundPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <TopNav />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:px-8">
         <h1 className="text-2xl font-semibold tracking-tight">x402 API Playground</h1>
         <p className="mt-1 max-w-xl text-sm text-subtle">
@@ -150,7 +147,5 @@ export default function PlaygroundPage() {
           </div>
         </div>
       </main>
-      <Footer />
-    </div>
   );
 }

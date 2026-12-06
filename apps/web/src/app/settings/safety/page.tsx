@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { TopNav, Footer } from "@/components/nav";
 import { TxLink, Countdown } from "@/components/ui";
 import { useWallet, short } from "@/lib/wallet";
 
@@ -31,8 +30,6 @@ export default function SafetyPage() {
   const pctUsed = (session.used / session.cap) * 100;
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <TopNav />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 md:px-8">
         <h1 className="text-2xl font-semibold tracking-tight">Agent wallet &amp; session safety</h1>
         <p className="mt-1 text-sm text-subtle">
@@ -123,7 +120,5 @@ export default function SafetyPage() {
           </>
         )}
       </main>
-      <Footer />
-    </div>
   );
 }
