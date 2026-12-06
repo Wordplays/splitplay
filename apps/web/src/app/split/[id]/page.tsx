@@ -88,6 +88,13 @@ export default function SplitDetailPage() {
 
   async function action(kind: "deposit" | "distribute" | "refund") {
     if (!walletClient || !address || !numericId) return;
+    // Hard guard: never send a transaction to the zero address — a bad
+    // address config would otherwise silently drain tokens (MetaMask
+    // happily builds the tx; the chain is the only place it fails).
+    if (VAULT === "0x0000000000000000000000000000000000000000") {
+      setErr("Vault address is not configured (zero address). Set NEXT_PUBLIC_SPLIT_VAULT_ADDRESS or check @splitpay/shared constants.");
+      return;
+    }
     setTxBusy(kind);
     setErr(null);
     try {
