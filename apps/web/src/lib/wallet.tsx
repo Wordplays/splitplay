@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, createContext, useContext, type ReactNode } from "react";
 import { createPublicClient, createWalletClient, custom, formatUnits, http, type Address } from "viem";
-import { aevumTestnet } from "@splitpay/shared";
+import { aevumTestnet, SPLIT_VAULT_ADDRESS, USD8_ADDRESS } from "@splitpay/shared";
 
 /**
  * Minimal injected-wallet hook (MetaMask & EIP-1193 compatible).
@@ -37,8 +37,11 @@ declare global {
   }
 }
 
-export const tokenAddress = (process.env.NEXT_PUBLIC_USD8_ADDRESS ?? "0x0000000000000000000000000000000000000000") as Address;
-export const vaultAddress = (process.env.NEXT_PUBLIC_SPLIT_VAULT_ADDRESS ?? "0x0000000000000000000000000000000000000000") as Address;
+// Contract addresses: env override > @splitpay/shared pinned constants.
+// NEVER fall back to the zero address — MetaMask would silently build a
+// tx to 0x0000…0000 (user saw exactly that on a deposit attempt).
+export const tokenAddress = (process.env.NEXT_PUBLIC_USD8_ADDRESS ?? USD8_ADDRESS) as Address;
+export const vaultAddress = (process.env.NEXT_PUBLIC_SPLIT_VAULT_ADDRESS ?? SPLIT_VAULT_ADDRESS) as Address;
 
 const ERC20_ABI = [
   {
