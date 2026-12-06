@@ -1,4 +1,5 @@
 import { Elysia } from "elysia";
+import { cors } from "@elysiajs/cors";
 import { getLastProcessedBlock, getStore, pollOnce, refreshDerivedStatus, stats, VAULT_ADDR } from "./poller";
 
 /**
@@ -25,6 +26,12 @@ async function pollLoop() {
 }
 
 const app = new Elysia({ name: "splitpay-indexer" })
+  // CORS: web app (:3000) reads /stats + /splits cross-origin. Without these
+  // headers the browser blocks the fetch and getJson silently falls back to [].
+  .use(cors({
+    origin: process.env.CORS_ORIGIN ?? true,
+    methods: ["GET", "POST", "OPTIONS"],
+  }))
   .get("/stats", () => ({ ...stats(), lastProcessedBlock: getLastProcessedBlock() }))
   .get("/splits", () => [...getStore().values()])
   .get("/splits/:id", ({ params: { id }, set }) => {

@@ -27,6 +27,7 @@
       "name": "@splitpay/indexer",
       "version": "0.1.0",
       "dependencies": {
+        "@elysiajs/cors": "^1.4.3",
         "@splitpay/shared": "workspace:*",
         "elysia": "^1.2.0",
         "viem": "^2.22.0",
