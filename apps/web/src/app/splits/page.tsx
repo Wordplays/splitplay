@@ -13,7 +13,11 @@ export default function MySplitsPage() {
   const [tab, setTab] = useState<"all" | "mine" | "part">("all");
 
   useEffect(() => {
-    fetchRecentSplits().then((s) => setSplits(s.reverse()));
+    // Poll periodically so newly created splits appear without a manual reload.
+    const load = () => fetchRecentSplits().then((s) => setSplits(s.reverse()));
+    load();
+    const t = setInterval(load, 15_000);
+    return () => clearInterval(t);
   }, []);
 
   const filtered = useMemo(() => {
