@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import { parseAbi } from "viem";
 import { StatusBadge, TxLink, Countdown, AddressChip } from "@/components/ui";
-import { useWallet, fmtUsd, vaultAddress as VAULT } from "@/lib/wallet";
+import { useWallet, fmtUsd, vaultAddress as VAULT, tokenAddress } from "@/lib/wallet";
 import { fetchSplit, fetchIndexerSplit, type ApiSplit, type IndexerSplit } from "@/lib/api";
 
 /**
@@ -86,6 +86,13 @@ export default function SplitDetailPage() {
   // On-chain calls need the numeric counter id, not the public UUID.
   const numericId = split?.numericId ?? (id && /^\d+$/.test(id) ? id : null);
 
+  const ERC20_ABI = [
+    { type: "function", name: "approve", stateMutability: "nonpayable",
+      inputs: [{ name: "spender", type: "address" }, { name: "amount", type: "uint256" }], outputs: [{ type: "bool" }] },
+    { type: "function", name: "allowance", stateMutability: "view",
+      inputs: [{ name: "owner", type: "address" }, { name: "spender", type: "address" }], outputs: [{ type: "uint256" }] },
+  ] as const;
+
   async function action(kind: "deposit" | "distribute" | "refund") {
     if (!walletClient || !address || !numericId) return;
     // Hard guard: never send a transaction to the zero address — a bad
@@ -95,6 +102,36 @@ export default function SplitDetailPage() {
       setErr("Vault address is not configured (zero address). Set NEXT_PUBLIC_SPLIT_VAULT_ADDRESS or check @splitpay/shared constants.");
       return;
     }
+
+    // ERC20 deposit needs allowance first — auto-approve when short, then
+    // deposit in a second tx. Without this, deposit reverts with
+    // "transfer amount exceeds allowance" and MetaMask shows fee=Unavailable.
+    if (kind === "deposit" && tokenAddress !== "0x0000000000000000000000000000000000000000") {
+      setTxBusy("deposit");
+      setErr(null);
+      try {
+        const needed = split ? BigInt(split.totalAmount) : 0n;
+        const allowance = (await publicClient.readContract({
+          address: tokenAddress, abi: ERC20_ABI, functionName: "allowance",
+          args: [address, VAULT],
+        })) as bigint;
+        if (needed > 0n && allowance < needed) {
+          const approveHash = await walletClient().writeContract({
+            account: address,
+            address: tokenAddress,
+            abi: ERC20_ABI,
+            functionName: "approve",
+            args: [VAULT, needed],
+          } as never);
+          await publicClient.waitForTransactionReceipt({ hash: approveHash });
+        }
+      } catch (e) {
+        setErr(e instanceof Error ? e.message : String(e));
+        setTxBusy(null);
+        return;
+      }
+    }
+
     setTxBusy(kind);
     setErr(null);
     try {
