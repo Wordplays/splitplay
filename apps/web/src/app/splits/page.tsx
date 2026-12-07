@@ -14,11 +14,19 @@ export default function MySplitsPage() {
 
   useEffect(() => {
     // Poll periodically so newly created splits appear without a manual reload.
-    const load = () => fetchRecentSplits().then((s) => setSplits(s.reverse()));
+    const load = () => fetchRecentSplits().then((s) => setSplits([...s].reverse()));
     load();
     const t = setInterval(load, 15_000);
     return () => clearInterval(t);
   }, []);
+
+  const counts = useMemo(() => {
+    if (!address) return { all: 0, mine: 0, part: 0 };
+    const me = address.toLowerCase();
+    const mine = splits.filter((s) => s.creator.toLowerCase() === me).length;
+    const part = splits.filter((s) => s.deposits.some((d) => d.payer.toLowerCase() === me)).length;
+    return { all: splits.length, mine, part };
+  }, [splits, address]);
 
   const filtered = useMemo(() => {
     if (!address) return [];
@@ -30,74 +38,128 @@ export default function MySplitsPage() {
     });
   }, [splits, address, tab]);
 
+  const portfolio = useMemo(() => {
+    let activeEscrow = 0n;
+    let totalSettled = 0n;
+    for (const s of splits) {
+      const amt = BigInt(s.totalAmount || "0");
+      if (s.status === "waiting") activeEscrow += amt;
+      if (s.status === "settled") totalSettled += amt;
+    }
+    return { activeEscrow, totalSettled };
+  }, [splits]);
+
   return (
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">My splits</h1>
-            <p className="mt-1 text-sm text-subtle">
-              {address ? `Splits created or joined by ${short(address)}` : "Connect your wallet to see your splits"}
-            </p>
-          </div>
-          <Link href="/split/new" className="btn-primary">Start a split</Link>
+    <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-12 md:px-[120px] md:pb-16">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-[32px] font-black tracking-[-0.8px] text-ink md:text-[36px]">
+            My splits
+          </h1>
+          <p className="text-[14px] text-subtle">
+            {address ? `Splits created or joined by ${short(address)}` : "Connect your wallet to see your splits"}
+          </p>
         </div>
+        <Link
+          href="/split/new"
+          className="inline-flex items-center justify-center rounded-[4px] bg-action px-5 py-3 text-[14px] font-semibold text-white transition-colors hover:bg-blue-600"
+        >
+          Start a split
+        </Link>
+      </div>
 
-        {/* Filter tabs */}
-        <div className="mt-5 flex gap-1 rounded-lg border border-line bg-surface p-1 w-fit">
-          {(["all", "mine", "part"] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`rounded-md px-3 py-1.5 text-sm ${tab === t ? "bg-ink text-white" : "text-subtle hover:text-ink"}`}
-            >
-              {t === "all" ? "All" : t === "mine" ? "Created by me" : "Participating"}
-            </button>
-          ))}
+      {/* Portfolio Strip */}
+      <div className="mt-6 grid gap-4 md:grid-cols-3">
+        <div className="flex flex-col gap-1 rounded-[8px] border border-line bg-surface px-5 py-4">
+          <span className="text-[12px] font-semibold text-subtle">Active escrow</span>
+          <span className="text-[20px] font-extrabold text-ink">
+            {fmtUsd(portfolio.activeEscrow)} tUSD8
+          </span>
         </div>
+        <div className="flex flex-col gap-1 rounded-[8px] border border-line bg-surface px-5 py-4">
+          <span className="text-[12px] font-semibold text-subtle">Total settled on-chain</span>
+          <span className="text-[20px] font-extrabold text-ink">
+            {fmtUsd(portfolio.totalSettled)} tUSD8
+          </span>
+        </div>
+        <div className="flex flex-col gap-1 rounded-[8px] border border-line bg-surface px-5 py-4">
+          <span className="text-[12px] font-semibold text-subtle">Avg settlement finality</span>
+          <span className="text-[20px] font-extrabold text-ink">1.4s · QDay Aevum</span>
+        </div>
+      </div>
 
-        {!address ? (
-          <div className="card mt-6 p-10 text-center">
-            <p className="text-sm text-subtle">Connect your wallet to list splits you created or participated in.</p>
-            <button onClick={connect} disabled={!hasWallet} className="btn-primary mt-4">Connect wallet</button>
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="card mt-6 p-10 text-center">
-            <p className="text-lg font-medium">No splits yet</p>
-            <p className="mt-1 text-sm text-subtle">Create your first split or open a shared link.</p>
-            <Link href="/split/new" className="btn-primary mt-4">Start a split</Link>
-          </div>
-        ) : (
-          <div className="card mt-6 overflow-x-auto">
-            <table className="w-full min-w-[640px] text-sm">
-              <thead>
-                <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-subtle">
-                  <th className="px-4 py-3 font-medium">Purpose</th>
-                  <th className="px-4 py-3 font-medium">Amount</th>
-                  <th className="px-4 py-3 font-medium">Progress</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Expiry</th>
-                  <th className="px-4 py-3 font-medium">Action</th>
+      {/* Filter tabs */}
+      <div className="mt-6 flex flex-wrap gap-2">
+        {(
+          [
+            { id: "all", label: `All (${counts.all})` },
+            { id: "mine", label: `Created by me (${counts.mine})` },
+            { id: "part", label: `Participating (${counts.part})` },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={`rounded-[4px] border border-line px-4 py-2 text-[13px] font-semibold transition-colors ${
+              tab === t.id ? "bg-ink text-white" : "bg-surface text-subtle hover:text-ink"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {!address ? (
+        <div className="card mt-6 p-10 text-center">
+          <p className="text-sm text-subtle">Connect your wallet to list splits you created or participated in.</p>
+          <button onClick={connect} disabled={!hasWallet} className="btn-action mt-4">
+            Connect wallet
+          </button>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="card mt-6 p-10 text-center">
+          <p className="text-lg font-extrabold text-ink">No splits yet</p>
+          <p className="mt-1 text-sm text-subtle">Create your first split or open a shared link.</p>
+          <Link href="/split/new" className="btn-action mt-4">
+            Start a split
+          </Link>
+        </div>
+      ) : (
+        <div className="card mt-6 overflow-x-auto">
+          <table className="w-full min-w-[680px] text-sm">
+            <thead>
+              <tr className="border-b border-line bg-canvas text-left text-[12px] font-semibold text-subtle">
+                <th className="px-6 py-3.5 font-semibold">Purpose</th>
+                <th className="px-6 py-3.5 font-semibold">Amount</th>
+                <th className="px-6 py-3.5 font-semibold">Progress</th>
+                <th className="px-6 py-3.5 font-semibold">Status</th>
+                <th className="px-6 py-3.5 font-semibold">Expiry</th>
+                <th className="px-6 py-3.5 font-semibold">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((s) => (
+                <tr key={s.id} className="border-b border-line last:border-0">
+                  <td className="px-6 py-4 text-[14px] font-semibold text-ink">Split #{s.id}</td>
+                  <td className="px-6 py-4 text-[14px] font-semibold text-ink">{fmtUsd(s.totalAmount)} tUSD8</td>
+                  <td className="px-6 py-4 text-[13px] text-subtle">
+                    {s.deposits.length} / {s.participantCount} paid
+                  </td>
+                  <td className="px-6 py-4"><StatusBadge status={s.status} /></td>
+                  <td className="px-6 py-4 text-[13px] text-subtle">
+                    {s.status === "settled" ? "Settled" : new Date(s.expiresAt * 1000).toLocaleDateString()}
+                  </td>
+                  <td className="px-6 py-4">
+                    <Link href={`/split/${s.id}`} className="text-[13px] font-semibold text-action hover:underline">
+                      View
+                    </Link>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {filtered.map((s) => (
-                  <tr key={s.id} className="border-b border-line last:border-0">
-                    <td className="px-4 py-3 font-medium">Split #{s.id}</td>
-                    <td className="mono px-4 py-3">{fmtUsd(s.totalAmount)} tUSD8</td>
-                    <td className="mono px-4 py-3">{s.deposits.length} / {s.participantCount} paid</td>
-                    <td className="px-4 py-3"><StatusBadge status={s.status} /></td>
-                    <td className="mono px-4 py-3 text-subtle">
-                      {new Date(s.expiresAt * 1000).toLocaleDateString()}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Link href={`/split/${s.id}`} className="btn-ghost btn-sm">View</Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </main>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }

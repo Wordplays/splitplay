@@ -3,11 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { StatusBadge, TxLink } from "@/components/ui";
-import { short } from "@/lib/wallet";
+import { short, fmtUsd } from "@/lib/wallet";
 import { fetchStats, fetchRecentSplits, type IndexerStats, type IndexerSplit } from "@/lib/api";
-import { fmtUsd } from "@/lib/wallet";
 
-/** Landing — hero + live stats strip + recent on-chain activity (design export Screen 1). */
+/** Landing — hero + stats strip + two surfaces + recent on-chain activity (design export Screen 1). */
 export default function Home() {
   const [stats, setStats] = useState<IndexerStats | null>(null);
   const [recent, setRecent] = useState<IndexerSplit[]>([]);
@@ -24,99 +23,152 @@ export default function Home() {
   const live = !!stats && stats.splitsCreated > 0;
 
   return (
-
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 md:px-8">
-        {/* Hero */}
-        <section className="py-14 md:py-20">
-          <h1 className="max-w-3xl text-4xl font-semibold leading-[1.1] tracking-tight md:text-6xl">
-            One payment.
-            <br />
-            Split on-chain.
-          </h1>
-          <p className="mt-5 max-w-xl text-base leading-relaxed text-subtle md:text-lg">
-            Collect group shares in tUSD8 on QDay Aevum Testnet. Share one link, settle
-            automatically when everyone pays, or refund on timeout.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/split/new" className="btn-primary h-11 px-6 text-[15px]">Start a split</Link>
-            <Link href="/api-playground" className="btn-ghost h-11 px-6 text-[15px]">Open API Playground</Link>
-          </div>
-        </section>
-
-        {/* Live stats strip */}
-        <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <StatCard label="Splits created" value={stats ? stats.splitsCreated.toLocaleString() : "…"} live={live} />
-          <StatCard label="tUSD8 distributed" value={stats ? fmtUsd(stats.totalDistributed) : "…"} live={live} />
-          <StatCard label="Active splits" value={stats ? String(stats.activeSplits) : "…"} live={live} />
-          <StatCard label="Settlement finality" value="~1.4s · QDay Aevum" />
-        </section>
-        {!live && stats && (
-          <p className="mt-2 text-xs text-subtle">
-            Indexer connected{apiUp === false ? " · API offline (run `bun dev` for apps/api + apps/indexer)" : ""} — stats go live with the first on-chain split.
-          </p>
-        )}
-
-        {/* Two surfaces */}
-        <section className="mt-12 grid gap-4 md:grid-cols-2">
-          <div className="card p-6">
-            <h3 className="text-lg font-semibold">Shared bills for people</h3>
-            <p className="mt-2 text-sm leading-relaxed text-subtle">
-              Set equal or custom percentage shares, share a QR or link, and let SplitVault
-              distribute funds once every share lands.
+    <div className="bg-surface">
+      {/* Halftone Hero Stage */}
+      <section className="relative overflow-hidden border-b border-line bg-surface">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-cover bg-right bg-no-repeat opacity-90"
+          style={{ backgroundImage: "url('/hero-halftone.jpg')" }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-surface via-surface/90 to-surface/20 md:via-surface/80 md:to-transparent"
+        />
+        <div className="relative z-10 mx-auto flex min-h-[460px] max-w-[1440px] flex-col justify-center px-4 py-16 md:min-h-[620px] md:px-16">
+          <div className="max-w-[620px] space-y-6">
+            <h1 className="text-[44px] font-black leading-[1.02] tracking-[-1.8px] text-ink md:text-[72px] md:leading-[73px]">
+              One payment.
+              <br />
+              Split on-chain.
+            </h1>
+            <p className="max-w-[520px] text-[16px] leading-[26px] text-subtle md:text-[18px] md:leading-[27px]">
+              Collect group shares in tUSD8 on QDay Aevum Testnet. Share one link, settle
+              automatically when everyone pays, or refund on timeout.
             </p>
-            <Link href="/split/new" className="btn-ghost btn-sm mt-4">Create a split</Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href="/split/new"
+                className="inline-flex items-center justify-center rounded-[4px] bg-action px-6 py-3.5 text-[15px] font-semibold text-white shadow-card transition-colors hover:bg-blue-600"
+              >
+                Start a split
+              </Link>
+              <Link
+                href="/api-playground"
+                className="inline-flex items-center justify-center rounded-[4px] border border-line bg-surface px-[22px] py-3.5 text-[15px] font-semibold text-ink transition-colors hover:bg-canvas"
+              >
+                Open API Playground
+              </Link>
+            </div>
           </div>
-          <div className="card p-6">
-            <h3 className="text-lg font-semibold">
-              x402 API for AI agents
-              <span className="ml-2 rounded bg-action/10 px-1.5 py-0.5 text-[11px] font-medium text-action">x402</span>
-            </h3>
-            <p className="mt-2 text-sm leading-relaxed text-subtle">
-              Call POST /splits, handle HTTP 402 payment automatically with scoped session keys,
-              and revoke access anytime. 0.01 tUSD8 per request.
-            </p>
-            <Link href="/api-playground" className="btn-ghost btn-sm mt-4">Try API Playground</Link>
-          </div>
-        </section>
+        </div>
+      </section>
 
-        {/* Recent on-chain activity */}
-        <section className="mt-12 pb-6">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-lg font-semibold">
+      {/* Stats Strip */}
+      <section className="border-b border-line bg-canvas">
+        <div className="mx-auto max-w-[1440px] px-4 py-7 md:px-16">
+          <div className="grid grid-cols-2 gap-6 md:flex md:items-center md:justify-between">
+            <StatItem label="Splits created" value={stats ? stats.splitsCreated.toLocaleString() : "…"} live={live} />
+            <StatItem label="tUSD8 distributed" value={stats ? `${fmtUsd(stats.totalDistributed)} tUSD8` : "…"} live={live} />
+            <StatItem label="Active splits" value={stats ? String(stats.activeSplits) : "…"} live={live} />
+            <StatItem label="Settlement finality" value="~1.4s · QDay Aevum" />
+          </div>
+          {!live && stats && (
+            <p className="mt-3 text-xs text-subtle">
+              Indexer connected{apiUp === false ? " · API offline (run `bun dev` for apps/api + apps/indexer)" : ""} — stats go live with the first on-chain split.
+            </p>
+          )}
+        </div>
+      </section>
+
+      {/* Two Surfaces */}
+      <section className="border-b border-line bg-surface">
+        <div className="mx-auto max-w-[1440px] px-4 py-14 md:px-16">
+          <h2 className="text-[26px] font-black tracking-[-0.8px] text-ink md:text-[32px]">
+            Built for shared bills and autonomous agents.
+          </h2>
+          <div className="mt-7 grid gap-6 md:grid-cols-2">
+            <div className="flex flex-col items-start gap-3.5 rounded-[8px] border border-line bg-canvas p-7 shadow-card">
+              <span className="text-[12px] font-semibold text-action">
+                Free UI · 2 to 10 participants
+              </span>
+              <h3 className="text-[22px] font-extrabold text-ink">Shared bills for people</h3>
+              <p className="text-[15px] leading-[23px] text-subtle">
+                Set equal or custom percentage shares, share a QR or link, and let SplitVault
+                distribute funds once every share lands.
+              </p>
+              <Link
+                href="/split/new"
+                className="mt-1 inline-flex items-center rounded-[4px] border border-line bg-surface px-4 py-2.5 text-[13px] font-semibold text-ink transition-colors hover:bg-canvas"
+              >
+                Create a split
+              </Link>
+            </div>
+
+            <div className="flex flex-col items-start gap-3.5 rounded-[8px] border border-line bg-ink p-7 shadow-card">
+              <span className="text-[12px] font-semibold text-[#9CA3AF]">
+                0.01 tUSD8 per request · 0.50 cap
+              </span>
+              <h3 className="text-[22px] font-extrabold text-white">x402 API for AI agents</h3>
+              <p className="text-[15px] leading-[23px] text-[#D1D5DB]">
+                Call POST /splits, handle HTTP 402 payment automatically with scoped session keys,
+                and revoke access anytime.
+              </p>
+              <Link
+                href="/api-playground"
+                className="mt-1 inline-flex items-center rounded-[4px] bg-action px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-blue-600"
+              >
+                Try API Playground
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Recent Splits Ledger */}
+      <section className="bg-surface">
+        <div className="mx-auto max-w-[1440px] px-4 py-12 md:px-16">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-[22px] font-extrabold text-ink">
               Recent on-chain activity
-              {recent.length > 0 && <span className="ml-2 rounded-full bg-paid-bg px-2 py-0.5 text-[11px] font-medium text-paid-fg">live</span>}
-            </h3>
+              {recent.length > 0 && (
+                <span className="rounded-[4px] bg-paid-bg px-2 py-0.5 text-[11px] font-semibold text-paid-fg">
+                  live
+                </span>
+              )}
+            </h2>
           </div>
-          <div className="card overflow-hidden">
-            <table className="w-full text-sm">
+
+          <div className="overflow-x-auto rounded-[8px] border border-line bg-surface">
+            <table className="w-full min-w-[640px] text-sm">
               <thead>
-                <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-subtle">
-                  <th className="px-4 py-3 font-medium">Purpose</th>
-                  <th className="px-4 py-3 font-medium">Participants</th>
-                  <th className="hidden px-4 py-3 font-medium md:table-cell">Amount</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Tx Hash</th>
+                <tr className="border-b border-line bg-canvas text-left text-[12px] font-semibold text-subtle">
+                  <th className="px-5 py-3 font-semibold">Purpose</th>
+                  <th className="px-5 py-3 font-semibold">Participants</th>
+                  <th className="px-5 py-3 font-semibold">Amount</th>
+                  <th className="px-5 py-3 font-semibold">Status</th>
+                  <th className="px-5 py-3 font-semibold">Tx Hash</th>
                 </tr>
               </thead>
               <tbody>
                 {recent.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-subtle">
+                    <td colSpan={5} className="px-5 py-8 text-center text-subtle">
                       No splits indexed yet — create the first one.
                     </td>
                   </tr>
                 ) : (
                   recent.map((s) => (
                     <tr key={s.id} className="border-b border-line last:border-0">
-                      <td className="px-4 py-3">
-                        <Link href={`/split/${s.id}`} className="font-medium text-action hover:underline">
+                      <td className="px-5 py-3.5">
+                        <Link href={`/split/${s.id}`} className="text-[14px] font-semibold text-ink hover:text-action">
                           Split #{s.id}
                         </Link>
                       </td>
-                      <td className="px-4 py-3 text-subtle">{s.participantCount} participants</td>
-                      <td className="hidden mono px-4 py-3 md:table-cell">{fmtUsd(s.totalAmount)} tUSD8</td>
-                      <td className="px-4 py-3"><StatusBadge status={s.status} /></td>
-                      <td className="px-4 py-3">
+                      <td className="px-5 py-3.5 text-[14px] text-subtle">{s.participantCount} participants</td>
+                      <td className="px-5 py-3.5 text-[14px] font-semibold text-ink">{fmtUsd(s.totalAmount)} tUSD8</td>
+                      <td className="px-5 py-3.5"><StatusBadge status={s.status} /></td>
+                      <td className="px-5 py-3.5">
                         <TxLink hash={s.deposits[0]?.txHash ?? ""} />
                         <span className="ml-2 text-xs text-subtle">by {short(s.creator)}</span>
                       </td>
@@ -126,22 +178,25 @@ export default function Home() {
               </tbody>
             </table>
           </div>
-        </section>
-      </main>
+        </div>
+      </section>
+    </div>
   );
 }
 
-function StatCard({ label, value, live }: { label: string; value: string; live?: boolean }) {
+function StatItem({ label, value, live }: { label: string; value: string; live?: boolean }) {
   return (
-    <div className="card p-4 md:p-5">
-      <div className="flex items-center gap-2 text-xs text-subtle">
-        {live && <span className="relative flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-paid-fg opacity-60" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-paid-fg" />
-        </span>}
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2 text-[12px] font-semibold text-subtle">
+        {live && (
+          <span className="relative flex h-2 w-2">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-paid-fg opacity-60" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-paid-fg" />
+          </span>
+        )}
         {label}
       </div>
-      <div className="mono mt-2 text-xl font-semibold tracking-tight md:text-2xl">{value}</div>
+      <div className="text-[22px] font-extrabold tracking-tight text-ink">{value}</div>
     </div>
   );
 }

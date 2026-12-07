@@ -23,6 +23,14 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@100..800&family=Mona+Sans:wght@200..900&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body>
         <WalletProvider>
           <div className="flex min-h-screen flex-col">

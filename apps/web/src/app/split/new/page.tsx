@@ -9,15 +9,14 @@ import { createSplit } from "@/lib/api";
 import { SPLIT_LIMITS } from "@splitpay/shared";
 
 /**
- * Create Split wizard — design export Screen 2 (3 steps):
+ * Create Split wizard — design export Screen 2 (3 steps + live Preview Surface):
  *   1. What & how much  2. Participants & shares  3. Rules & confirm
- * After success: QR + link sharing screen (mobile design "Split Success QR").
+ * After success: QR + link sharing screen.
  */
 
 interface Part {
   address: string;
-  pct: number; // display percent, normalized to 100
-  /** True for the connected creator — labeled "You (Creator)", non-removable. */
+  pct: number;
   self?: boolean;
 }
 
@@ -31,6 +30,7 @@ export default function NewSplitPage() {
   const [participants, setParticipants] = useState<Part[]>([]);
   const [newAddr, setNewAddr] = useState("");
   const [expiryHours, setExpiryHours] = useState<24 | 1 | 72>(24);
+  const [splitMode, setSplitMode] = useState<"equal" | "custom">("custom");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ txHash: string; splitId?: string; error?: string; detail?: string } | null>(null);
 
@@ -39,8 +39,6 @@ export default function NewSplitPage() {
   const pctValid = participants.length >= SPLIT_LIMITS.minParticipants && Math.round(pctSum) === 100;
   const amountOk = amountNum > 0;
 
-  // The connected creator is a full participant: seeded into the list on
-  // connect (editable %, non-removable) and included in the on-chain call.
   useEffect(() => {
     if (!address) return;
     setParticipants((ps) =>
@@ -68,7 +66,13 @@ export default function NewSplitPage() {
   }
 
   function setPct(i: number, pct: number) {
+    setSplitMode("custom");
     setParticipants((ps) => ps.map((p, k) => (k === i ? { ...p, pct: Math.max(0, Math.min(100, pct)) } : p)));
+  }
+
+  function applyEqual() {
+    setSplitMode("equal");
+    setParticipants((ps) => ps.map((p) => ({ ...p, pct: Math.round((100 / Math.max(1, ps.length)) * 10) / 10 })));
   }
 
   async function submit() {
@@ -88,15 +92,14 @@ export default function NewSplitPage() {
     }
   }
 
-  // ---------- Success screen (QR share) ----------
   if (result) {
     if (result.error) {
       return (
         <Shell>
           <div className="card mx-auto max-w-lg p-8 text-center">
-            <h2 className="text-xl font-semibold">Split creation failed</h2>
+            <h2 className="text-xl font-extrabold text-ink">Split creation failed</h2>
             <p className="mt-2 text-sm text-subtle">{result.error}</p>
-            {result.detail && <p className="mono mt-2 rounded bg-canvas p-3 text-xs">{result.detail}</p>}
+            {result.detail && <p className="mono mt-2 rounded-[4px] bg-canvas p-3 text-xs">{result.detail}</p>}
             <button onClick={() => setResult(null)} className="btn-ghost mt-6">Back to form</button>
           </div>
         </Shell>
@@ -107,18 +110,18 @@ export default function NewSplitPage() {
       <Shell>
         <div className="card mx-auto max-w-lg p-8 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-paid-bg text-2xl text-paid-fg">✓</div>
-          <h2 className="mt-4 text-xl font-semibold">Split created on-chain</h2>
+          <h2 className="mt-4 text-xl font-extrabold text-ink">Split created on-chain</h2>
           <p className="mono mt-2 text-sm text-subtle">
             Split #{result.splitId ?? "?"} · <TxLink hash={result.txHash} />
           </p>
           {link && (
             <>
-              <div className="mx-auto mt-6 w-fit rounded-lg border border-line bg-white p-4">
+              <div className="mx-auto mt-6 w-fit rounded-[8px] border border-line bg-white p-4">
                 <QRCodeSVG value={link} size={180} />
               </div>
               <p className="mono mt-3 break-all text-xs text-subtle">{link}</p>
               <div className="mt-5 flex justify-center gap-3">
-                <button onClick={() => navigator.clipboard.writeText(link)} className="btn-primary">Copy split link</button>
+                <button onClick={() => navigator.clipboard.writeText(link)} className="btn-action">Copy split link</button>
                 <Link href={`/split/${result.splitId}`} className="btn-ghost">View split</Link>
               </div>
             </>
@@ -128,179 +131,253 @@ export default function NewSplitPage() {
     );
   }
 
-  // ---------- Wizard ----------
   return (
     <Shell>
-      <div className="mx-auto max-w-3xl">
-        <div className="mb-6">
-          <h1 className="text-2xl font-semibold tracking-tight">Create a split</h1>
-          <p className="mt-1 text-sm text-subtle">
+      <div className="flex flex-col gap-7">
+        <div className="flex flex-col gap-1.5">
+          <h1 className="text-[32px] font-black tracking-[-0.8px] text-ink md:text-[36px]">Create a split</h1>
+          <p className="text-[15px] text-subtle">
             Step {step} of 3 ·{" "}
             {step === 1 ? "What & how much" : step === 2 ? "Participants & shares" : "Rules & confirm"}{" "}
             (tUSD8 on QDay Aevum)
           </p>
-          {/* progress dots */}
-          <div className="mt-4 flex gap-1.5">
-            {[1, 2, 3].map((s) => (
-              <div key={s} className={`h-1 flex-1 rounded-full ${s <= step ? "bg-ink" : "bg-line"}`} />
-            ))}
-          </div>
         </div>
 
-        <div className="card p-6">
-          {step === 1 && (
-            <div className="space-y-5">
-              <div>
-                <label className="text-sm font-medium">Purpose</label>
-                <input
-                  className="input mt-1.5"
-                  placeholder="Team dinner at Shibuya"
-                  value={purpose}
-                  onChange={(e) => setPurpose(e.target.value.slice(0, 100))}
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium">
-                  Total amount
-                  <span className="ml-2 rounded bg-canvas px-1.5 py-0.5 text-[11px] text-subtle">tUSD8 · testnet token</span>
-                </label>
-                <div className="relative mt-1.5">
-                  <input
-                    className="input mono h-14 pr-20 text-2xl"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="240.00"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                  />
-                  <span className="mono absolute right-4 top-1/2 -translate-y-1/2 text-sm text-subtle">tUSD8</span>
-                </div>
-                {balance !== null && (
-                  <p className="mt-1.5 text-xs text-subtle">Wallet balance: {fmtUsd(balance)} tUSD8</p>
-                )}
-              </div>
-            </div>
-          )}
-
-          {step === 2 && (
-            <div className="space-y-5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium">Participants ({participants.length} of {SPLIT_LIMITS.maxParticipants})</h3>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setParticipants((ps) => ps.map((p) => ({ ...p, pct: Math.round((100 / Math.max(1, ps.length)) * 10) / 10 })))}
-                    className="btn-ghost btn-sm"
-                  >
-                    Equal
-                  </button>
-                  <span className="btn-ghost btn-sm cursor-default opacity-60">Custom %</span>
-                </div>
-              </div>
-
-              {participants.map((p, i) => (
-                <ParticipantRow
-                  key={p.address}
-                  addr={p.address}
-                  label={p.self ? "You (Creator)" : undefined}
-                  pct={p.pct}
-                  onPct={(v) => setPct(i, v)}
-                  onRemove={p.self ? undefined : () => setParticipants((ps) => ps.filter((_, k) => k !== i))}
-                />
-              ))}
-
-              {participants.length < SPLIT_LIMITS.maxParticipants && (
+        <div className="flex flex-col gap-7 lg:flex-row lg:items-start">
+          {/* Form Surface */}
+          <div className="card flex w-full flex-col gap-5 p-7 lg:w-[640px] lg:shrink-0">
+            {step === 1 && (
+              <div className="flex flex-col gap-5">
                 <div>
-                  <label className="text-sm font-medium">Add participant address</label>
-                  <div className="mt-1.5 flex gap-2">
+                  <label className="text-[14px] font-semibold text-ink">Purpose</label>
+                  <input
+                    className="input mt-1.5"
+                    placeholder="Team dinner at Shibuya"
+                    value={purpose}
+                    onChange={(e) => setPurpose(e.target.value.slice(0, 100))}
+                  />
+                </div>
+                <div>
+                  <label className="text-[14px] font-semibold text-ink">
+                    Total amount
+                    <span className="ml-2 rounded-[4px] bg-canvas px-1.5 py-0.5 text-[11px] font-semibold text-subtle">
+                      tUSD8 · testnet token
+                    </span>
+                  </label>
+                  <div className="relative mt-1.5">
                     <input
-                      className="input mono"
-                      placeholder="0x…"
-                      value={newAddr}
-                      onChange={(e) => setNewAddr(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && addAddress()}
+                      className="input mono h-14 pr-20 text-2xl font-bold"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="240.00"
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
                     />
-                    <button onClick={addAddress} disabled={!ADDRESS_RE.test(newAddr.trim())} className="btn-primary">
-                      Add
-                    </button>
+                    <span className="mono absolute right-4 top-1/2 -translate-y-1/2 text-sm text-subtle">tUSD8</span>
                   </div>
-                  {newAddr && !ADDRESS_RE.test(newAddr.trim()) && (
-                    <p className="mt-1.5 text-xs text-error-fg">That doesn&apos;t look like a valid address (0x + 40 hex chars).</p>
+                  {balance !== null && (
+                    <p className="mt-1.5 text-xs text-subtle">Wallet balance: {fmtUsd(balance)} tUSD8</p>
                   )}
                 </div>
-              )}
+              </div>
+            )}
 
-              {!pctValid && participants.length > 0 && (
-                <p className="text-xs text-waiting-fg">Shares currently total {pctSum}% — they should total 100% (normalized automatically on submit).</p>
-              )}
-            </div>
-          )}
-
-          {step === 3 && (
-            <div className="space-y-5">
-              <div>
-                <h3 className="text-sm font-medium">Expiry &amp; auto-refund</h3>
-                <div className="mt-2 flex gap-2">
-                  {([1, 24, 72] as const).map((h) => (
+            {step === 2 && (
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-[18px] font-extrabold text-ink">
+                    Participants ({participants.length} of {SPLIT_LIMITS.maxParticipants})
+                  </h2>
+                  <div className="flex gap-2">
                     <button
-                      key={h}
-                      onClick={() => setExpiryHours(h)}
-                      className={`btn btn-sm ${expiryHours === h ? "bg-ink text-white" : "border border-line bg-surface"}`}
+                      type="button"
+                      onClick={applyEqual}
+                      className={`rounded-[4px] border px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                        splitMode === "equal"
+                          ? "border-action bg-[#0066FF12] text-action"
+                          : "border-line bg-canvas text-subtle hover:text-ink"
+                      }`}
                     >
-                      {h}h
+                      Equal
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={() => setSplitMode("custom")}
+                      className={`rounded-[4px] border px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                        splitMode === "custom"
+                          ? "border-action bg-[#0066FF12] text-action"
+                          : "border-line bg-canvas text-subtle hover:text-ink"
+                      }`}
+                    >
+                      Custom %
+                    </button>
+                  </div>
                 </div>
-                <p className="mt-2 text-xs leading-relaxed text-subtle">
-                  If someone doesn&apos;t pay by then, everyone gets their money back automatically.
-                </p>
-              </div>
 
-              <div className="rounded-lg border border-line p-4">
-                <h3 className="text-sm font-medium">Summary</h3>
-                <dl className="mt-3 space-y-1.5 text-sm">
-                  <Row k="Purpose" v={purpose || "—"} />
-                  <Row k="Total" v={`${fmtUsd(BigInt(Math.round(amountNum * 1e6)))} tUSD8`} />
-                  <Row k="Participants" v={String(participants.length)} />
-                  <Row k="Expiry" v={`${expiryHours}h (auto-refund)`} />
-                  <Row k="SplitPay fee" v="0.01 tUSD8 per API call — this UI is free" />
-                </dl>
-              </div>
+                {participants.map((p, i) => (
+                  <ParticipantRow
+                    key={p.address}
+                    addr={p.address}
+                    label={p.self ? "You (Creator)" : `Participant ${i + 1}`}
+                    pct={p.pct}
+                    onPct={(v) => setPct(i, v)}
+                    onRemove={p.self ? undefined : () => setParticipants((ps) => ps.filter((_, k) => k !== i))}
+                  />
+                ))}
 
-              {gasBalance === 0n && (
-                <div className="rounded-lg bg-error-bg p-3 text-sm text-error-fg">
-                  Your wallet needs gas. Claim 5 free tQDAY at the faucet →{" "}
-                  <a href="https://faucet.qday.info" target="_blank" rel="noreferrer" className="underline">Open QDay Faucet</a>
+                {participants.length < SPLIT_LIMITS.maxParticipants && (
+                  <div className="pt-1">
+                    <label className="text-[13px] font-semibold text-ink">Add participant address</label>
+                    <div className="mt-1.5 flex gap-2">
+                      <input
+                        className="input mono"
+                        placeholder="0x…"
+                        value={newAddr}
+                        onChange={(e) => setNewAddr(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && addAddress()}
+                      />
+                      <button
+                        type="button"
+                        onClick={addAddress}
+                        disabled={!ADDRESS_RE.test(newAddr.trim())}
+                        className="btn-primary"
+                      >
+                        Add
+                      </button>
+                    </div>
+                    {newAddr && !ADDRESS_RE.test(newAddr.trim()) && (
+                      <p className="mt-1.5 text-xs text-error-fg">That doesn&apos;t look like a valid address (0x + 40 hex chars).</p>
+                    )}
+                  </div>
+                )}
+
+                {!pctValid && participants.length > 0 && (
+                  <p className="text-xs text-waiting-fg">
+                    Shares currently total {pctSum}% — they should total 100% (normalized automatically on submit).
+                  </p>
+                )}
+              </div>
+            )}
+
+            {step === 3 && (
+              <div className="flex flex-col gap-5">
+                <div>
+                  <h2 className="text-[18px] font-extrabold text-ink">Expiry &amp; auto-refund</h2>
+                  <div className="mt-3 flex gap-2">
+                    {([1, 24, 72] as const).map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => setExpiryHours(h)}
+                        className={`rounded-[4px] border px-4 py-2 text-[13px] font-semibold transition-colors ${
+                          expiryHours === h
+                            ? "border-ink bg-ink text-white"
+                            : "border-line bg-canvas text-subtle hover:text-ink"
+                        }`}
+                      >
+                        {h}h
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-2.5 text-[13px] text-subtle">
+                    If someone doesn&apos;t pay by then, everyone gets their money back automatically.
+                  </p>
                 </div>
+
+                <div className="rounded-[4px] border border-line bg-canvas p-4">
+                  <h3 className="text-[14px] font-extrabold text-ink">Summary</h3>
+                  <dl className="mt-3 space-y-2 text-[13px]">
+                    <Row k="Purpose" v={purpose || "—"} />
+                    <Row k="Total" v={`${fmtUsd(BigInt(Math.round(amountNum * 1e6)))} tUSD8`} />
+                    <Row k="Participants" v={String(participants.length)} />
+                    <Row k="Expiry" v={`${expiryHours}h (auto-refund)`} />
+                    <Row k="SplitPay fee" v="0.01 tUSD8 per API call — this UI is free" />
+                  </dl>
+                </div>
+
+                {gasBalance === 0n && (
+                  <div className="rounded-[4px] border border-error-fg bg-error-bg p-3 text-sm text-error-fg">
+                    Your wallet needs gas. Claim 5 free tQDAY at the faucet →{" "}
+                    <a href="https://faucet.qday.info" target="_blank" rel="noreferrer" className="underline">Open QDay Faucet</a>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Actions */}
+            <div className="flex items-center justify-between pt-2">
+              <button
+                type="button"
+                onClick={() => setStep((s) => Math.max(1, s - 1))}
+                disabled={step === 1}
+                className="rounded-[4px] border border-line bg-canvas px-4 py-2.5 text-[14px] font-semibold text-subtle transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Back
+              </button>
+              {step < 3 ? (
+                <button
+                  type="button"
+                  onClick={() => setStep((s) => s + 1)}
+                  disabled={(step === 1 && !amountOk) || (step === 2 && (!pctValid || participants.length < 2))}
+                  className="rounded-[4px] bg-action px-5 py-3 text-[14px] font-semibold text-white transition-colors hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {step === 2 ? "Continue to Rules" : "Next"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={submit}
+                  disabled={busy || !address}
+                  className="rounded-[4px] bg-action px-5 py-3 text-[14px] font-semibold text-white transition-colors hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {busy ? "Confirm in your wallet…" : "Create split"}
+                </button>
               )}
             </div>
-          )}
-        </div>
+            {step === 3 && !address && (
+              <p className="text-right text-xs text-subtle">
+                <button type="button" onClick={connect} disabled={!hasWallet} className="underline">Connect wallet</button> to create the split.
+              </p>
+            )}
+          </div>
 
-        {/* Footer nav */}
-        <div className="mt-5 flex justify-between">
-          <button onClick={() => setStep((s) => Math.max(1, s - 1))} disabled={step === 1} className="btn-ghost">
-            Back
-          </button>
-          {step < 3 ? (
-            <button
-              onClick={() => setStep((s) => s + 1)}
-              disabled={(step === 1 && !amountOk) || (step === 2 && (!pctValid || participants.length < 2))}
-              className="btn-primary"
-            >
-              {step === 2 ? "Continue to Rules" : "Next"}
-            </button>
-          ) : (
-            <button onClick={submit} disabled={busy || !address} className="btn-primary">
-              {busy ? "Confirm in your wallet…" : "Create split"}
-            </button>
-          )}
+          {/* Preview Surface */}
+          <div className="card flex w-full flex-col gap-4 p-7 lg:w-[452px] lg:shrink-0">
+            <div className="text-[18px] font-extrabold text-ink">
+              {purpose.trim() || "Untitled split"}
+            </div>
+            <div className="text-[32px] font-black tracking-[-0.6px] text-ink">
+              {amountNum > 0 ? amountNum.toFixed(2) : "0.00"} tUSD8
+            </div>
+
+            <div className="flex flex-col">
+              {participants.length === 0 ? (
+                <div className="border-t border-line py-3 text-[13px] text-subtle">
+                  Connect wallet or add participants to preview shares.
+                </div>
+              ) : (
+                participants.map((p) => {
+                  const share = amountNum > 0 ? (amountNum * p.pct) / (pctSum || 100) : 0;
+                  return (
+                    <div
+                      key={p.address}
+                      className="flex items-center justify-between border-b border-line py-2.5 text-[13px] last:border-0"
+                    >
+                      <span className="text-subtle">
+                        {short(p.address, 4)}
+                        {p.self ? " (You)" : ""}
+                      </span>
+                      <span className="font-semibold text-ink">
+                        {Math.round(p.pct)}% · {share.toFixed(2)} tUSD8
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
         </div>
-        {step === 3 && !address && (
-          <p className="mt-3 text-right text-xs text-subtle">
-            <button onClick={connect} disabled={!hasWallet} className="underline">Connect wallet</button> to create the split.
-          </p>
-        )}
       </div>
     </Shell>
   );
@@ -320,29 +397,32 @@ function ParticipantRow({
   onRemove?: () => void;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-line p-3">
-      <span
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
-        style={{ background: `#${addr.slice(2, 8)}` }}
-      >
-        {addr.slice(2, 4).toUpperCase()}
-      </span>
+    <div className="flex items-center justify-between gap-3 rounded-[4px] border border-line bg-canvas px-3.5 py-3">
       <div className="min-w-0 flex-1">
-        <div className="mono truncate text-sm">{short(addr, 6)}</div>
-        {label && <div className="text-xs text-subtle">{label}</div>}
+        <div className="truncate text-[14px] font-semibold text-ink">{short(addr, 4)}</div>
+        {label && <div className="text-[12px] text-subtle">{label}</div>}
       </div>
-      <div className="flex items-center gap-1">
-        <input
-          className="input mono h-8 w-20 text-right"
-          type="number"
-          min={0}
-          max={100}
-          value={pct ?? ""}
-          onChange={(e) => onPct?.(Number(e.target.value))}
-        />
-        <span className="text-sm text-subtle">%</span>
+      <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 rounded-[4px] border border-line bg-surface px-3 py-1.5">
+          <input
+            className="w-12 bg-transparent text-right text-[13px] font-extrabold text-ink outline-none"
+            type="number"
+            min={0}
+            max={100}
+            value={pct ?? ""}
+            onChange={(e) => onPct?.(Number(e.target.value))}
+          />
+          <span className="text-[13px] font-extrabold text-ink">%</span>
+        </div>
         {onRemove && (
-          <button onClick={onRemove} className="ml-1 text-subtle hover:text-error-fg" title="Remove">✕</button>
+          <button
+            type="button"
+            onClick={onRemove}
+            className="text-subtle transition-colors hover:text-error-fg"
+            title="Remove"
+          >
+            ✕
+          </button>
         )}
       </div>
     </div>
@@ -353,13 +433,13 @@ function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex justify-between gap-4">
       <dt className="text-subtle">{k}</dt>
-      <dd className="text-right font-medium">{v}</dd>
+      <dd className="text-right font-semibold text-ink">{v}</dd>
     </div>
   );
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:px-8">{children}</main>
+    <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-12 md:px-[160px] md:pb-16">{children}</main>
   );
 }

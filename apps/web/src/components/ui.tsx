@@ -12,7 +12,7 @@ const BADGES: Record<string, { label: string; cls: string }> = {
 
 export function StatusBadge({ status }: { status: string | undefined | null }) {
   const b = BADGES[status ?? ""] ?? { label: status ?? "—", cls: "bg-canvas text-subtle border border-line" };
-  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${b.cls}`}>{b.label}</span>;
+  return <span className={`inline-flex items-center rounded-[4px] px-[10px] py-[4px] text-[12px] font-semibold ${b.cls}`}>{b.label}</span>;
 }
 
 /** Address chip: truncated, copyable, explorer-linked. */

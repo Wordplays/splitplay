@@ -5,12 +5,12 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import { parseAbi } from "viem";
-import { StatusBadge, TxLink, Countdown, AddressChip } from "@/components/ui";
-import { useWallet, fmtUsd, vaultAddress as VAULT, tokenAddress } from "@/lib/wallet";
+import { StatusBadge, TxLink, Countdown } from "@/components/ui";
+import { useWallet, fmtUsd, short, vaultAddress as VAULT, tokenAddress } from "@/lib/wallet";
 import { fetchSplit, fetchIndexerSplit, type ApiSplit, type IndexerSplit } from "@/lib/api";
 
 /**
- * Split detail — design export Screen 3 (+ mobile variant).
+ * Split detail — design export Screen 3.
  * Read state from API (on-chain source of truth) + indexer (deposit tx trail).
  * Pay button executes SplitVault.deposit directly from the connected wallet.
  */
@@ -23,7 +23,7 @@ const VAULT_ABI = parseAbi([
 
 export default function SplitDetailPage() {
   const params = useParams<{ id: string }>();
-  const id = params?.id; // public UUID (URL/QR identity)
+  const id = params?.id;
   const { address, walletClient, publicClient, refreshBalances, hasWallet, connect, gasBalance } = useWallet();
 
   const [split, setSplit] = useState<ApiSplit | null>(null);
@@ -34,15 +34,15 @@ export default function SplitDetailPage() {
   const [txHash, setTxHash] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  // Brief "Split settled!" celebration when the page observes waiting → settled.
   const [justSettled, setJustSettled] = useState(false);
-  // window.location only exists client-side — gate behind mounted to avoid
-  // hydration mismatch (server renders nothing, first client render would too).
   const [mounted, setMounted] = useState(false);
+  const [copied, setCopied] = useState(false);
   const prevStatusRef = useRef<string | null>(null);
+
   useEffect(() => {
     setMounted(true);
   }, []);
+
   useEffect(() => {
     const statusNow = split?.status;
     if (prevStatusRef.current === "waiting" && statusNow === "settled") {
@@ -65,54 +65,63 @@ export default function SplitDetailPage() {
 
   useEffect(() => {
     void load();
-    const t = setInterval(load, 5000); // live refresh
+    const t = setInterval(load, 5000);
     return () => clearInterval(t);
   }, [load]);
 
   const myShare = useMemo(() => split?.participants.find((p) => p.address.toLowerCase() === address?.toLowerCase()), [split, address]);
-  const myDeposit = useMemo(
-    () => trail?.deposits.find((d) => d.payer.toLowerCase() === address?.toLowerCase()),
-    [trail, address],
-  );
   const paidCount = split?.participants.filter((p) => p.paid).length ?? 0;
-  const shareAmount = useMemo(() => {
-    if (!split || !myShare) return 0n;
-    // Approximate per-share amount: total * weight / sum(weights of participants)
-    const total = BigInt(split.totalAmount);
-    const sumW = split.participants.reduce((a, p) => a + p.weightBps, 0);
-    return sumW > 0 ? (total * BigInt(myShare.weightBps)) / BigInt(sumW) : 0n;
-  }, [split, myShare]);
 
-  // On-chain calls need the numeric counter id, not the public UUID.
+  const totalWeights = useMemo(
+    () => (split?.participants ?? []).reduce((a, p) => a + p.weightBps, 0),
+    [split],
+  );
+
+  const shareFor = useCallback(
+    (weightBps: number) => {
+      if (!split || totalWeights <= 0) return 0n;
+      return (BigInt(split.totalAmount) * BigInt(weightBps)) / BigInt(totalWeights);
+    },
+    [split, totalWeights],
+  );
+
+  const shareAmount = useMemo(() => (myShare ? shareFor(myShare.weightBps) : 0n), [myShare, shareFor]);
+
   const numericId = split?.numericId ?? (id && /^\d+$/.test(id) ? id : null);
 
   const ERC20_ABI = [
-    { type: "function", name: "approve", stateMutability: "nonpayable",
-      inputs: [{ name: "spender", type: "address" }, { name: "amount", type: "uint256" }], outputs: [{ type: "bool" }] },
-    { type: "function", name: "allowance", stateMutability: "view",
-      inputs: [{ name: "owner", type: "address" }, { name: "spender", type: "address" }], outputs: [{ type: "uint256" }] },
+    {
+      type: "function",
+      name: "approve",
+      stateMutability: "nonpayable",
+      inputs: [{ name: "spender", type: "address" }, { name: "amount", type: "uint256" }],
+      outputs: [{ type: "bool" }],
+    },
+    {
+      type: "function",
+      name: "allowance",
+      stateMutability: "view",
+      inputs: [{ name: "owner", type: "address" }, { name: "spender", type: "address" }],
+      outputs: [{ type: "uint256" }],
+    },
   ] as const;
 
   async function action(kind: "deposit" | "distribute" | "refund") {
     if (!walletClient || !address || !numericId) return;
-    // Hard guard: never send a transaction to the zero address — a bad
-    // address config would otherwise silently drain tokens (MetaMask
-    // happily builds the tx; the chain is the only place it fails).
     if (VAULT === "0x0000000000000000000000000000000000000000") {
       setErr("Vault address is not configured (zero address). Set NEXT_PUBLIC_SPLIT_VAULT_ADDRESS or check @splitpay/shared constants.");
       return;
     }
 
-    // ERC20 deposit needs allowance first — auto-approve when short, then
-    // deposit in a second tx. Without this, deposit reverts with
-    // "transfer amount exceeds allowance" and MetaMask shows fee=Unavailable.
     if (kind === "deposit" && tokenAddress !== "0x0000000000000000000000000000000000000000") {
       setTxBusy("deposit");
       setErr(null);
       try {
         const needed = split ? BigInt(split.totalAmount) : 0n;
         const allowance = (await publicClient.readContract({
-          address: tokenAddress, abi: ERC20_ABI, functionName: "allowance",
+          address: tokenAddress,
+          abi: ERC20_ABI,
+          functionName: "allowance",
           args: [address, VAULT],
         })) as bigint;
         if (needed > 0n && allowance < needed) {
@@ -153,11 +162,18 @@ export default function SplitDetailPage() {
     }
   }
 
+  function copyLink() {
+    if (typeof window === "undefined") return;
+    navigator.clipboard.writeText(window.location.href);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
   if (notFound) {
     return (
       <Shell>
         <div className="card mx-auto max-w-lg p-8 text-center">
-          <h2 className="text-lg font-semibold">Loading split…</h2>
+          <h2 className="text-lg font-extrabold text-ink">Loading split…</h2>
           <p className="mt-2 text-sm text-subtle">
             This split isn&apos;t indexed yet. It may still be propagating — or the id is wrong.
           </p>
@@ -168,184 +184,212 @@ export default function SplitDetailPage() {
   }
 
   const status = split?.status ?? (trail?.status as ApiSplit["status"] | undefined);
+  const pctCollected = split
+    ? Math.min(100, (Number(BigInt(split.deposited)) / Number(BigInt(split.totalAmount) || 1n)) * 100)
+    : 0;
 
   return (
     <Shell>
       {loading ? (
-        <div className="mx-auto max-w-3xl animate-pulse space-y-3">
-          <div className="h-8 w-64 rounded bg-line" />
-          <div className="card h-40" />
+        <div className="flex flex-col gap-7 lg:flex-row">
+          <div className="w-full animate-pulse space-y-5 lg:w-[760px]">
+            <div className="card h-44" />
+            <div className="card h-64" />
+          </div>
+          <div className="w-full animate-pulse space-y-5 lg:w-[412px]">
+            <div className="card h-36" />
+            <div className="card h-56" />
+          </div>
         </div>
       ) : (
-        <div className="mx-auto max-w-3xl">
-          {/* Header */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {split?.purpose || (numericId ? `Split #${numericId}` : "Split")}
-            </h1>
-            <StatusBadge status={status} />
-          </div>
-          <p className="mono mt-1 text-lg">
-            {split ? fmtUsd(split.totalAmount) : fmtUsd(trail ? BigInt(trail.totalAmount) : 0n)} tUSD8
-            {split && <> · {paidCount} of {split.participants.length} paid · {fmtUsd(split.deposited)} / {fmtUsd(split.totalAmount)} collected</>}
-          </p>
-
-          {/* Progress bar */}
-          {split && split.participants.length > 0 && (
-            <div className="mt-4">
-              <div className="h-2 overflow-hidden rounded-full bg-line">
-                <div
-                  className="h-full rounded-full bg-paid-fg transition-all duration-500"
-                  style={{ width: `${Math.min(100, (Number(BigInt(split.deposited)) / Number(BigInt(split.totalAmount) || 1)) * 100)}%` }}
-                />
+        <div className="flex flex-col gap-7 lg:flex-row lg:items-start">
+          {/* Left column */}
+          <div className="flex w-full flex-col gap-5 lg:w-[760px] lg:shrink-0">
+            {/* Summary Card */}
+            <div className="card flex flex-col gap-4 p-7">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-[26px] font-black tracking-tight text-ink md:text-[28px]">
+                  {split?.purpose || (numericId ? `Split #${numericId}` : "Split")}
+                </h1>
+                <StatusBadge status={status} />
               </div>
-            </div>
-          )}
 
-          {/* Settle moment */}
-          {justSettled && (
-            <div className="mt-5 rounded-lg bg-paid-bg p-5 text-center text-paid-fg">
-              <div className="text-3xl">🎉</div>
-              <div className="mt-1 text-lg font-semibold">Split settled! Funds distributed</div>
-              <div className="text-sm">Everyone received their share on-chain.</div>
-            </div>
-          )}
+              <div className="text-[32px] font-extrabold text-ink md:text-[36px]">
+                {split ? fmtUsd(split.totalAmount) : fmtUsd(trail ? BigInt(trail.totalAmount) : 0n)} tUSD8
+              </div>
 
-          {/* Settled banner */}
-          {status === "settled" && (
-            <div className="mt-5 rounded-lg bg-paid-bg p-4 text-sm text-paid-fg">
-              ✅ Split settled — funds distributed on-chain.
-              {trail?.distributions[0]?.txHash && <> Distribution tx: <TxLink hash={trail.distributions[0].txHash} className="text-paid-fg" /></>}
+              {split && split.participants.length > 0 && (
+                <>
+                  <div className="h-2 w-full overflow-hidden rounded-[4px] bg-canvas">
+                    <div
+                      className="h-2 rounded-[4px] bg-action transition-all duration-500"
+                      style={{ width: `${pctCollected}%` }}
+                    />
+                  </div>
+                  <div className="text-[13px] font-semibold text-action">
+                    {paidCount} of {split.participants.length} paid · {fmtUsd(split.deposited)} / {fmtUsd(split.totalAmount)} tUSD8
+                  </div>
+                </>
+              )}
             </div>
-          )}
-          {(status === "expired" || status === "refunded") && (
-            <div className="mt-5 rounded-lg bg-error-bg p-4 text-sm text-error-fg">
-              ⌛ This split expired. Unpaid shares refunded automatically.
-              {trail?.refunds[0]?.txHash && <> Refund tx: <TxLink hash={trail.refunds[0].txHash} className="text-error-fg" /></>}
-            </div>
-          )}
 
-          {/* Pay / manage actions */}
-          <div className="mt-5 space-y-3">
-            {myShare && !myDeposit && status === "waiting" && (
-              <button
-                onClick={() => action("deposit")}
-                disabled={txBusy !== null || (gasBalance === 0n && gasBalance !== null)}
-                className="btn-action h-12 w-full text-[15px]"
-              >
-                {txBusy === "deposit"
-                  ? "Confirm in your wallet…"
-                  : `Pay my share (${fmtUsd(shareAmount)} tUSD8)`}
-              </button>
-            )}
-            {myDeposit && status === "waiting" && (
-              <div className="rounded-lg bg-paid-bg p-3 text-sm text-paid-fg">
-                You&apos;ve paid ✓ <TxLink hash={myDeposit.txHash} className="text-paid-fg" />
+            {/* Celebration / Status banners */}
+            {justSettled && (
+              <div className="rounded-[8px] bg-paid-bg p-5 text-center text-paid-fg">
+                <div className="text-lg font-extrabold">Split settled! Funds distributed</div>
+                <div className="text-sm">Everyone received their share on-chain.</div>
               </div>
             )}
+            {status === "settled" && (
+              <div className="rounded-[8px] bg-paid-bg p-4 text-sm text-paid-fg">
+                Split settled — funds distributed on-chain.
+                {trail?.distributions[0]?.txHash && (
+                  <> Distribution tx: <TxLink hash={trail.distributions[0].txHash} className="text-paid-fg" /></>
+                )}
+              </div>
+            )}
+            {(status === "expired" || status === "refunded") && (
+              <div className="rounded-[8px] bg-error-bg p-4 text-sm text-error-fg">
+                This split expired. Unpaid shares refunded automatically.
+                {trail?.refunds[0]?.txHash && (
+                  <> Refund tx: <TxLink hash={trail.refunds[0].txHash} className="text-error-fg" /></>
+                )}
+              </div>
+            )}
+
+            {/* Manage actions */}
             {status === "waiting" && address?.toLowerCase() === split?.creator.toLowerCase() && split && split.participants.every((p) => p.paid) && (
               <button onClick={() => action("distribute")} disabled={txBusy !== null} className="btn-primary h-12 w-full">
                 {txBusy === "distribute" ? "Distributing…" : "Distribute funds"}
               </button>
             )}
-            {(status === "expired") && address && (
+            {status === "expired" && address && (
               <button onClick={() => action("refund")} disabled={txBusy !== null} className="btn-ghost h-12 w-full">
                 {txBusy === "refund" ? "Requesting refund…" : "Claim refund"}
               </button>
             )}
             {!address && (
-              <button onClick={connect} disabled={!hasWallet} className="btn-primary h-12 w-full">
+              <button onClick={connect} disabled={!hasWallet} className="btn-action h-12 w-full">
                 Connect wallet to participate
               </button>
             )}
-          </div>
 
-          {txHash && (
-            <div className="mt-3 rounded-lg border border-line bg-surface p-3 text-sm">
-              Tx submitted: <TxLink hash={txHash} />
-            </div>
-          )}
-          {err && (
-            <div className="mt-3 rounded-lg bg-error-bg p-3 text-sm text-error-fg">
-              The transaction didn&apos;t go through: {err.slice(0, 180)}. Your funds are safe — nothing was charged.
-            </div>
-          )}
-          {gasBalance === 0n && address && (
-            <div className="mt-3 rounded-lg bg-waiting-bg p-3 text-sm text-waiting-fg">
-              Your wallet needs gas. Claim 5 free tQDAY at the faucet →{" "}
-              <a href="https://faucet.qday.info" target="_blank" rel="noreferrer" className="underline">Open QDay Faucet</a>
-            </div>
-          )}
+            {txHash && (
+              <div className="rounded-[8px] border border-line bg-surface p-3.5 text-sm">
+                Tx submitted: <TxLink hash={txHash} />
+              </div>
+            )}
+            {err && (
+              <div className="rounded-[8px] border border-error-fg bg-error-bg p-3.5 text-sm text-error-fg">
+                The transaction didn&apos;t go through: {err.slice(0, 180)}. Your funds are safe — nothing was charged.
+              </div>
+            )}
+            {gasBalance === 0n && address && (
+              <div className="rounded-[8px] bg-waiting-bg p-3.5 text-sm text-waiting-fg">
+                Your wallet needs gas. Claim 5 free tQDAY at the faucet →{" "}
+                <a href="https://faucet.qday.info" target="_blank" rel="noreferrer" className="underline">Open QDay Faucet</a>
+              </div>
+            )}
 
-          {/* Participants */}
-          <div className="card mt-6 overflow-hidden">
-            <div className="border-b border-line px-4 py-3 text-sm font-medium">Participants</div>
-            {(split?.participants ?? []).map((p) => {
-              const dep = trail?.deposits.find((d) => d.payer.toLowerCase() === p.address.toLowerCase());
-              return (
-                <div key={p.address} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
-                        style={{ background: `#${p.address.slice(2, 8)}` }}>
-                    {p.address.slice(2, 4).toUpperCase()}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <AddressChip address={p.address} me={p.address.toLowerCase() === address?.toLowerCase()} />
-                    <div className="text-xs text-subtle">{(p.weightBps / 100).toFixed(1)}% share</div>
+            {/* Participants Card */}
+            <div className="overflow-hidden rounded-[8px] border border-line bg-surface">
+              {(split?.participants ?? []).map((p) => {
+                const isMe = p.address.toLowerCase() === address?.toLowerCase();
+                const dep = trail?.deposits.find((d) => d.payer.toLowerCase() === p.address.toLowerCase());
+                const isPaid = p.paid || !!dep;
+                const amt = shareFor(p.weightBps);
+                const pct = Math.round(p.weightBps / 100);
+                return (
+                  <div
+                    key={p.address}
+                    className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-6 py-4 last:border-0"
+                  >
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[14px] font-semibold text-ink">
+                        {short(p.address, 4)}
+                        {isMe ? " (You)" : ""}
+                      </span>
+                      <span className="text-[12px] text-subtle">
+                        {pct}% · {fmtUsd(amt)} tUSD8
+                      </span>
+                    </div>
+
+                    {isMe && !isPaid && status === "waiting" ? (
+                      <button
+                        onClick={() => action("deposit")}
+                        disabled={txBusy !== null || (gasBalance === 0n && gasBalance !== null)}
+                        className="rounded-[4px] bg-action px-[18px] py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {txBusy === "deposit"
+                          ? "Confirm in your wallet…"
+                          : `Pay my share (${fmtUsd(shareAmount)} tUSD8)`}
+                      </button>
+                    ) : isPaid ? (
+                      <div className="flex items-center gap-2">
+                        {dep && <TxLink hash={dep.txHash} className="text-xs text-subtle" />}
+                        <span className="rounded-[4px] bg-paid-bg px-[10px] py-[4px] text-[12px] font-semibold text-paid-fg">
+                          Settled
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="rounded-[4px] bg-waiting-bg px-[10px] py-[4px] text-[12px] font-semibold text-waiting-fg">
+                        Waiting
+                      </span>
+                    )}
                   </div>
-                  {dep ? (
-                    <span className="flex items-center gap-2 text-sm text-paid-fg">
-                      Paid ✓ <TxLink hash={dep.txHash} className="text-paid-fg" />
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-waiting-bg px-2.5 py-0.5 text-xs font-medium text-waiting-fg">Waiting</span>
-                  )}
+                );
+              })}
+              {!split && trail && (
+                <div className="px-6 py-4 text-sm text-subtle">
+                  {trail.participantCount} participants · API offline — connect to apps/api for full participant list.
                 </div>
-              );
-            })}
-            {!split && trail && (
-              <div className="px-4 py-3 text-sm text-subtle">
-                {trail.participantCount} participants · API offline — connect to apps/api for full participant list.
+              )}
+            </div>
+
+            {/* Deposit trail */}
+            {trail && trail.deposits.length > 0 && (
+              <div className="overflow-hidden rounded-[8px] border border-line bg-surface">
+                <div className="border-b border-line bg-canvas px-6 py-3.5 text-[14px] font-extrabold text-ink">
+                  Deposit trail (indexer)
+                </div>
+                {trail.deposits.map((d, i) => (
+                  <div key={i} className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-6 py-3 text-sm last:border-0">
+                    <span className="mono text-[13px] text-ink">{short(d.payer, 4)}</span>
+                    <span className="text-[13px] font-semibold text-ink">{fmtUsd(BigInt(d.amount))} tUSD8</span>
+                    <TxLink hash={d.txHash} />
+                  </div>
+                ))}
               </div>
             )}
           </div>
 
-          {/* Info panel */}
-          <div className="card mt-4 grid gap-4 p-4 md:grid-cols-2">
-            <div>
-              <div className="text-xs text-subtle">Expires in</div>
-              <div className="mono mt-1 text-lg">
+          {/* Right column */}
+          <div className="flex w-full flex-col gap-5 lg:w-[412px] lg:shrink-0">
+            {/* Expiry Card */}
+            <div className="flex flex-col gap-1.5 rounded-[8px] border border-line bg-surface p-6">
+              <div className="text-[12px] font-semibold text-subtle">Expires in</div>
+              <div className="text-[28px] font-extrabold text-waiting-fg">
                 {split ? <Countdown expiresAt={split.expiresAt} /> : "—"}
               </div>
-              <div className="mt-1 text-xs text-subtle">Auto-refunds paid shares if unpaid at deadline.</div>
-            </div>
-            <div>
-              <div className="text-xs text-subtle">Split link</div>
-              <div className="mt-2 flex items-center gap-3">
-                {mounted && (
-                  <div className="rounded border border-line bg-white p-2">
-                    <QRCodeSVG value={window.location.href} size={64} />
-                  </div>
-                )}
-                <button onClick={() => navigator.clipboard.writeText(window.location.href)} className="btn-ghost btn-sm">
-                  Copy split link
-                </button>
+              <div className="text-[13px] text-subtle">
+                Auto-refunds paid shares if unpaid at deadline.
               </div>
             </div>
-          </div>
 
-          {/* Deposit trail */}
-          {trail && trail.deposits.length > 0 && (
-            <div className="card mt-4 overflow-hidden">
-              <div className="border-b border-line px-4 py-3 text-sm font-medium">Deposit trail (indexer)</div>
-              {trail.deposits.map((d, i) => (
-                <div key={i} className="flex items-center justify-between border-b border-line px-4 py-2.5 text-sm last:border-0">
-                  <span className="mono">{d.payer.slice(0, 8)}…{d.payer.slice(-4)}</span>
-                  <span className="mono">{fmtUsd(BigInt(d.amount))} tUSD8</span>
-                  <TxLink hash={d.txHash} />
-                </div>
-              ))}
+            {/* QR Share Card */}
+            <div className="flex flex-col items-center gap-3.5 rounded-[8px] border border-line bg-surface p-6">
+              <div className="flex h-[120px] w-[120px] items-center justify-center rounded-[8px] border border-line bg-canvas p-2.5">
+                {mounted && <QRCodeSVG value={window.location.href} size={96} bgColor="transparent" fgColor="#1A1A1A" />}
+              </div>
+              <button
+                type="button"
+                onClick={copyLink}
+                className="w-full rounded-[4px] border border-line bg-canvas px-4 py-2.5 text-[13px] font-semibold text-ink transition-colors hover:bg-surface"
+              >
+                {copied ? "Copied!" : "Copy split link"}
+              </button>
             </div>
-          )}
+          </div>
         </div>
       )}
     </Shell>
@@ -354,6 +398,6 @@ export default function SplitDetailPage() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:px-8">{children}</main>
+    <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-12 md:px-[120px] md:pb-16">{children}</main>
   );
 }

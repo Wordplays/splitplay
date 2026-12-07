@@ -24,9 +24,9 @@ const config: Config = {
         sans: ["Mona Sans", "Inter", "system-ui", "sans-serif"],
         mono: ["JetBrains Mono", "ui-monospace", "monospace"],
       },
-      borderRadius: { card: "12px" },
+      borderRadius: { card: "8px" },
       boxShadow: {
-        card: "0 1px 2px rgba(0,0,0,0.04)",
+        card: "0px 1px 3px rgba(0, 0, 0, 0.03), 0px 4px 12px rgba(0, 0, 0, 0.04)",
       },
     },
   },
