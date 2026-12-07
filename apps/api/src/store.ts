@@ -1,6 +1,5 @@
 import type { Participant, Split, SplitStatus } from "@splitpay/shared";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -19,26 +18,44 @@ const idMap = new Map<string, string>();
 const reverseMap = new Map<string, string>();
 
 // --- persisted id-mapping (uuid <-> numeric) --------------------------------
+// Persists to disk where fs is available (Bun/Node). On Cloudflare Workers
+// node:fs is unavailable — the dynamic import fails gracefully and the map
+// stays in-memory (Workers persist via KV in a future iteration).
 const DATA_DIR = process.env.DATA_DIR ?? join(process.cwd(), ".data");
 const MAP_FILE = join(DATA_DIR, "split-ids.json");
 
-function loadIdMap(): void {
+type FsModule = typeof import("node:fs");
+
+async function getFs(): Promise<FsModule | null> {
   try {
-    if (!existsSync(MAP_FILE)) return;
-    const raw = JSON.parse(readFileSync(MAP_FILE, "utf8")) as Record<string, string>;
-    for (const [num, uuid] of Object.entries(raw)) {
-      idMap.set(num, uuid);
-      reverseMap.set(uuid, num);
-    }
+    return (await import("node:fs")) as FsModule;
   } catch {
-    /* corrupt file — start fresh rather than crash */
+    return null; // Workers / edge runtime
   }
 }
 
-function persistIdMap(): void {
+function loadIdMap(): void {
+  void getFs().then((fs) => {
+    if (!fs) return;
+    try {
+      if (!fs.existsSync(MAP_FILE)) return;
+      const raw = JSON.parse(fs.readFileSync(MAP_FILE, "utf8")) as Record<string, string>;
+      for (const [num, uuid] of Object.entries(raw)) {
+        idMap.set(num, uuid);
+        reverseMap.set(uuid, num);
+      }
+    } catch {
+      /* corrupt file — start fresh rather than crash */
+    }
+  });
+}
+
+async function persistIdMap(): Promise<void> {
+  const fs = await getFs();
+  if (!fs) return; // in-memory only on edge runtimes
   try {
-    mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(MAP_FILE, JSON.stringify(Object.fromEntries(idMap), null, 2));
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(MAP_FILE, JSON.stringify(Object.fromEntries(idMap), null, 2));
   } catch {
     /* non-fatal: mapping still works in-memory this run */
   }
@@ -47,13 +64,13 @@ function persistIdMap(): void {
 loadIdMap();
 
 /** Get or create the public UUID for a numeric on-chain split id. */
-export function publicIdFor(numericId: string): string {
+export async function publicIdFor(numericId: string): Promise<string> {
   const existing = idMap.get(numericId);
   if (existing) return existing;
   const uuid = randomUUID();
   idMap.set(numericId, uuid);
   reverseMap.set(uuid, numericId);
-  persistIdMap();
+  await persistIdMap();
   return uuid;
 }
 

@@ -1,0 +1,17 @@
+# SplitPay Indexer — Cloudflare Workers deploy
+# Deploy: bunx wrangler deploy   (dari apps/indexer)
+name = "splitpay-indexer"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+[triggers]
+# Poll SplitVault events every minute (cron replaces the local setInterval).
+crons = ["* * * * *"]
+
+[vars]
+# SPLIT_VAULT_ADDRESS / AEVUM_RPC_URL default to @splitpay/shared pinned values.
+# CORS_ORIGIN = "https://splitpay.vercel.app"

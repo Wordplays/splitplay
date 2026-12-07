@@ -114,7 +114,7 @@ const app = new Elysia({ name: "splitpay-api" })
         return { error: "Split not found", detail: `Unknown split id ${id}.` };
       }
       const splitId = BigInt(numeric);
-      const publicId = publicIdFor(numeric);
+      const publicId = await publicIdFor(numeric);
 
       // Read on-chain (source of truth), write-through to store.
       const [split, participants] = await Promise.all([
@@ -303,7 +303,7 @@ const app = new Elysia({ name: "splitpay-api" })
         }
 
         // Public identity is a UUIDv4 mapped to the numeric on-chain id.
-        const splitId = numericId ? publicIdFor(numericId) : undefined;
+        const splitId = numericId ? await publicIdFor(numericId) : undefined;
 
         set.status = 201;
         return {

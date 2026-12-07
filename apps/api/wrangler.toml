@@ -1,0 +1,19 @@
+# SplitPay API — Cloudflare Workers deploy
+# Deploy: bunx wrangler deploy   (dari apps/api)
+name = "splitpay-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+# Bun/Node APIs (node:crypto) + ElysiaJS need nodejs_compat.
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+[vars]
+# Public config (no secrets here — secrets go via `wrangler secret put`).
+# SPLIT_VAULT_ADDRESS / USD8_ADDRESS default to @splitpay/shared pinned values.
+# CORS_ORIGIN = "https://splitpay.vercel.app"   # lock down in production
+
+# Secrets (set once, never in git):
+#   bunx wrangler secret put RELAYER_PRIVATE_KEY
+#   bunx wrangler secret put PUBLIC_WEB_URL   # optional: https://your-web.vercel.app

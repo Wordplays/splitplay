@@ -54,7 +54,26 @@ console.log(
   `📡 SplitPay Indexer on http://localhost:${app.server?.port} · vault ${VAULT_ADDR} · poll every ${INTERVAL_MS / 1000}s`,
 );
 
-await pollLoop();
-setInterval(pollLoop, INTERVAL_MS);
+// Local/dev: run the poll loop in-process. On Cloudflare Workers, cron
+// triggers invoke `scheduled` (exported default handler below) instead.
+const isWorkers = typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair !== "undefined";
+if (!isWorkers) {
+  await pollLoop();
+  setInterval(pollLoop, INTERVAL_MS);
+}
 
 export type App = typeof app;
+
+// Cloudflare Workers entrypoint: fetch → Elysia app, cron → pollOnce.
+export default {
+  fetch: (req: Request) => app.fetch(req),
+  async scheduled() {
+    try {
+      const r = await pollOnce();
+      refreshDerivedStatus();
+      if (r.events > 0) console.log(`[indexer] cron: ${r.events} events (blocks ${r.fromBlock}–${r.toBlock})`);
+    } catch (err) {
+      console.error("[indexer] cron poll failed:", err instanceof Error ? err.message : err);
+    }
+  },
+};
