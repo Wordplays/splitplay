@@ -10,7 +10,7 @@ import {
   USD8_ADDRESS,
   aevumTestnet,
 } from "@splitpay/shared";
-import { SPLIT_VAULT_ABI, getRelayer, publicClient } from "./vault";
+import { SPLIT_VAULT_ABI, getRelayer, publicClient, aevumGasOverrides } from "./vault";
 import { getPurpose, putSplit, setPurpose, publicIdFor, numericIdFor, splitStatusFromChain, makeParticipants } from "./store";
 
 /**
@@ -329,6 +329,7 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
           account: relayer.account,
           address: VAULT_ADDR,
           abi: SPLIT_VAULT_ABI,
+          ...aevumGasOverrides(),
           functionName: "createSplit",
           args: [
             TOKEN_ADDR,

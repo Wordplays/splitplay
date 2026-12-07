@@ -15,6 +15,19 @@ export const publicClient: PublicClient = createPublicClient({
   transport: http(process.env.AEVUM_RPC_URL),
 }).extend(publicActions);
 
+/**
+ * Aevum testnet accepts near-zero gas prices (baseFee ~7 wei, tip 0 — proven
+ * by deployment txs at gasPrice 100). viem's default maxFeePerGas calc
+ * (baseFee + 1.2 gwei tip) exceeds a lightly-funded relayer balance, so we
+ * pin explicit, tiny gas prices on every write.
+ */
+const AEVUM_GAS = { gasPrice: 1_000n } as const; // 1000 wei — far above baseFee, dust-cheap
+
+/** Gas price override for API writes (legacy pre-EIP-1559 pricing). */
+export function aevumGasOverrides() {
+  return { gasPrice: AEVUM_GAS.gasPrice, type: "legacy" as const };
+}
+
 export function getRelayer(): { account: PrivateKeyAccount; client: WalletClient } | null {
   const key = process.env.RELAYER_PRIVATE_KEY;
   if (!key) return null;
