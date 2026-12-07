@@ -1,5 +1,6 @@
 import { Elysia, t } from "elysia";
 import { cors } from "@elysiajs/cors";
+import { openapi } from "@elysiajs/openapi";
 import { formatUnits, parseUnits, zeroAddress, parseEventLogs } from "viem";
 import {
   API_FEE_PER_REQUEST,
@@ -81,6 +82,27 @@ const CreateSplitBody = t.Object({
 });
 
 const app = new Elysia({ name: "splitpay-api", aot: false })
+  // Scalar API reference at /docs + OpenAPI JSON at /openapi.json.
+  // aot:false (Workers requirement) disables Elysia's AoT schema compiler,
+  // so provide the OpenAPI detail map explicitly for rich descriptions.
+  .use(openapi({
+    documentation: {
+      info: {
+        title: "SplitPay API",
+        version: "1.0.0",
+        description:
+          "x402-enabled split payment infrastructure on QDay Aevum Testnet. " +
+          "Create a split on-chain via the relayer, query its live status, then deposit / distribute / refund from the web app. " +
+          "Splits are identified by public UUIDs (mapped to on-chain numeric ids internally).",
+      },
+      tags: [
+        { name: "System", description: "Health & aggregate stats" },
+        { name: "Splits", description: "Create & query splits on SplitVault" },
+        { name: "x402", description: "Payment-required gate for machine-to-machine access" },
+      ],
+      servers: [{ url: "/", description: "Current deployment" }],
+    },
+  }))
   // CORS: web app (localhost:3000 / deployed origin) calls this API cross-origin.
   // Without it, the browser's OPTIONS preflight 404s and POST /splits "fails to fetch".
   .use(cors({
@@ -99,10 +121,22 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
     },
     feePerRequest: FEE_USD8,
     x402: { enabled: X402_ENABLED },
-  }))
+  }), {
+    detail: {
+      tags: ["System"],
+      summary: "Health check",
+      description: "Service liveness plus the pinned contract addresses and x402 gate status.",
+    },
+  })
   .get("/stats", async () => {
     // Landing-page live stats. TODO Phase 3: aggregate from indexer store.
     return { splitsCreated: 0, totalDistributed: "0", activeSplits: 0 };
+  }, {
+    detail: {
+      tags: ["System"],
+      summary: "Aggregate stats",
+      description: "High-level counters for the landing-page live strip (full per-split data lives on the indexer).",
+    },
   })
   .get(
     "/splits/:id",
@@ -225,6 +259,13 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
           detail: t.String(),
         }),
       },
+      detail: {
+        tags: ["Splits"],
+        summary: "Get split by id",
+        description:
+          "Reads live state from SplitVault on-chain (source of truth) and accepts either the public UUID or the legacy numeric id. " +
+          "Returns participants with weights (bps) and paid flags.",
+      },
     },
   )
   .post(
@@ -321,7 +362,18 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
         };
       }
     },
-    { body: CreateSplitBody },
+    {
+      body: CreateSplitBody,
+      detail: {
+        tags: ["Splits"],
+        summary: "Create a split",
+        description:
+          "Creates a split on SplitVault via the relayer wallet (no gas needed for the caller). " +
+          "Weights are in basis points and MUST sum to 10000. expirySeconds: 3600 (1h), 86400 (1d), or 259200 (3d). " +
+          "Returns a public UUID (`splitId`) to use everywhere, plus the on-chain numericId and txHash. " +
+          "Currently free — x402 pay-per-use gate ships with the facilitator (X402_ENABLED).",
+      },
+    },
   )
 // Local dev: bind a port with Bun. On Cloudflare Workers there is no
 // port to bind — the default export fetch handler serves requests instead.
@@ -336,7 +388,7 @@ if (!isWorkers) {
 export type App = typeof app;
 
 // Cloudflare Workers entrypoint (ES Module format): wrangler requires a
-// default export. Local dev keeps .listen() via bun --hot above.
-export default {
-  fetch: (req: Request) => app.fetch(req),
-};
+// default export. NOTE: a default export shaped like a server config makes
+// `bun run` auto-serve it, which would clash with app.listen() — so only
+// export the handler when actually running on Workers.
+export default isWorkers ? { fetch: (req: Request) => app.fetch(req) } : undefined;
