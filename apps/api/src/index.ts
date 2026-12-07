@@ -323,11 +323,15 @@ const app = new Elysia({ name: "splitpay-api" })
     },
     { body: CreateSplitBody },
   )
-  .listen(process.env.PORT ?? 3001);
-
-console.log(
-  `🪙 SplitPay API on http://localhost:${app.server?.port} · chain ${aevumTestnet.id} · x402 ${X402_ENABLED ? "ENABLED" : "disabled (pending facilitator)"}`,
-);
+// Local dev: bind a port with Bun. On Cloudflare Workers there is no
+// port to bind — the default export fetch handler serves requests instead.
+const isWorkers = typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair !== "undefined";
+if (!isWorkers) {
+  app.listen(process.env.PORT ?? 3001);
+  console.log(
+    `🪙 SplitPay API on http://localhost:${app.server?.port} · chain ${aevumTestnet.id} · x402 ${X402_ENABLED ? "ENABLED" : "disabled (pending facilitator)"}`,
+  );
+}
 
 export type App = typeof app;
 
