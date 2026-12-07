@@ -49,3 +49,6 @@ coverage/
 # Bun
 .bun/
 .data/
+
+# wrangler local dev state
+.wrangler/
