@@ -126,6 +126,7 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
     },
     feePerRequest: FEE_USD8,
     x402: { enabled: X402_ENABLED },
+    relayer: { configured: Boolean(process.env.RELAYER_PRIVATE_KEY) },
   }), {
     detail: {
       tags: ["System"],
