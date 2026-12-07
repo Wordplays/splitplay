@@ -53,6 +53,8 @@ export async function pollOnce(vaultAddress: string = VAULT_ADDR): Promise<{
   fromBlock: number;
   toBlock: number;
   events: number;
+  /** true when the poll budget ran out before reaching chain head (backfill continues next invocation). */
+  pending?: boolean;
 }> {
   // cacheTime: 0 — bypass viem's block-number cache so we never miss fresh blocks.
   const head = await publicClient.getBlockNumber({ cacheTime: 0 });
@@ -70,10 +72,17 @@ export async function pollOnce(vaultAddress: string = VAULT_ADDR): Promise<{
   if (fromBlock > head) return { fromBlock: Number(fromBlock), toBlock: Number(head), events: 0 };
 
   // Aevum RPC caps eth_getLogs ranges at 1000 blocks — chunk the query.
+  // Cloudflare Workers free plan allows ~50 subrequests per invocation, so a
+  // full backfill must be spread across cron invocations: process at most
+  // MAX_CHUNKS chunks per poll, advancing the watermark after each chunk so
+  // progress is never lost (the next cron minute continues where we stopped).
   const CHUNK = 1000n;
+  const MAX_CHUNKS = BigInt(process.env.MAX_CHUNKS_PER_POLL ?? "40");
   let cursor = fromBlock;
   let total = 0;
-  while (cursor <= head) {
+  let chunks = 0n;
+  let lastProcessed = lastProcessedBlock;
+  while (cursor <= head && chunks < MAX_CHUNKS) {
     const to = cursor + CHUNK - 1n > head ? head : cursor + CHUNK - 1n;
     const logs = await publicClient.getLogs({
       address: vaultAddress as `0x${string}`,
@@ -85,9 +94,16 @@ export async function pollOnce(vaultAddress: string = VAULT_ADDR): Promise<{
       processLog(log as unknown as DecodedLog);
     }
     total += logs.length;
+    lastProcessed = to;
     cursor = to + 1n;
+    chunks += 1n;
   }
-  lastProcessedBlock = head;
+  lastProcessedBlock = lastProcessed;
+  // Budget exhausted before reaching head? Return the actual processed range;
+  // the next invocation (cron fires every minute) resumes from the watermark.
+  if (cursor <= head) {
+    return { fromBlock: Number(fromBlock), toBlock: Number(lastProcessed), events: total, pending: true };
+  }
 
   return { fromBlock: Number(fromBlock), toBlock: Number(head), events: total };
 }

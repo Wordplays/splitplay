@@ -47,17 +47,16 @@ const app = new Elysia({ name: "splitpay-indexer", aot: false })
     refreshDerivedStatus();
     set.status = 200;
     return r;
-  })
-  .listen(process.env.PORT ?? 3002);
+  });
 
-console.log(
-  `📡 SplitPay Indexer on http://localhost:${app.server?.port} · vault ${VAULT_ADDR} · poll every ${INTERVAL_MS / 1000}s`,
-);
-
-// Local/dev: run the poll loop in-process. On Cloudflare Workers, cron
-// triggers invoke `scheduled` (exported default handler below) instead.
+// Local dev: bind a port with Bun. On Cloudflare Workers there is no port to
+// bind — the default export fetch handler serves requests instead.
 const isWorkers = typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair !== "undefined";
 if (!isWorkers) {
+  app.listen(process.env.PORT ?? 3002);
+  console.log(
+    `📡 SplitPay Indexer on http://localhost:${app.server?.port} · vault ${VAULT_ADDR} · poll every ${INTERVAL_MS / 1000}s`,
+  );
   await pollLoop();
   setInterval(pollLoop, INTERVAL_MS);
 }
