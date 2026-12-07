@@ -3,7 +3,20 @@
 > Split payment infrastructure as a pay-per-use API on QDay Aevum Testnet.
 > Built for **Aevum Builder Challenge #1** — track: Decentralized Payments.
 
-**Status:** 🚧 core built — SplitVault deployed & verified on Aevum testnet, API + indexer + web + SDK working end-to-end.
+**Status:** 🚀 live on testnet — SplitVault deployed & verified on Aevum testnet, API + indexer + web deployed, SDK tested end-to-end.
+
+## Live Demo (public URLs)
+
+| Service | URL |
+|---|---|
+| **Web UI** | https://splitplay-two.vercel.app |
+| **API** | https://splitpay-api.dhanidwiputra371.workers.dev |
+| **API docs (Scalar, try-it-out)** | https://splitpay-api.dhanidwiputra371.workers.dev/openapi |
+| **Indexer** | https://splitpay-indexer.dhanidwiputra371.workers.dev |
+
+- Chain: QDay Aevum Testnet (id `44005`) · Explorer: https://explorer-test.qday.info
+- SplitVault: `0x8C07ee93faC385f15CaF644E9c976587ef6a1BF0` · tUSD8: `0x456569838f1d43009A91ebA4263147Afd7233483`
+- API + Indexer run on Cloudflare Workers (indexer polls chain every minute); Web on Vercel.
 
 ## Quick Start (one command)
 
