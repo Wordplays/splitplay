@@ -1,6 +1,15 @@
 import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
-import { getLastProcessedBlock, getStore, pollOnce, refreshDerivedStatus, stats, VAULT_ADDR } from "./poller";
+import {
+  getLastProcessedBlock,
+  getStore,
+  hydrate,
+  pollOnce,
+  refreshDerivedStatus,
+  setKvNamespace,
+  stats,
+  VAULT_ADDR,
+} from "./poller";
 
 /**
  * SplitPay Indexer — read API over the event store.
@@ -15,8 +24,14 @@ import { getLastProcessedBlock, getStore, pollOnce, refreshDerivedStatus, stats,
 
 const INTERVAL_MS = Number(process.env.POLL_INTERVAL_MS ?? 60_000);
 
+/** Workers env shape: KV binding comes from wrangler.toml. */
+interface Env {
+  STATE?: { get(key: string): Promise<string | null>; put(key: string, value: string): Promise<void> };
+}
+
 async function pollLoop() {
   try {
+    await hydrate();
     const r = await pollOnce();
     refreshDerivedStatus();
     if (r.events > 0) console.log(`[indexer] ${r.events} events (blocks ${r.fromBlock}–${r.toBlock})`);
@@ -63,11 +78,18 @@ if (!isWorkers) {
 
 export type App = typeof app;
 
-// Cloudflare Workers entrypoint: fetch → Elysia app, cron → pollOnce.
+// Cloudflare Workers entrypoint: fetch → Elysia app (with KV hydration),
+// cron → hydrate + pollOnce + persist.
 export default {
-  fetch: (req: Request) => app.fetch(req),
-  async scheduled() {
+  async fetch(req: Request, env: Env) {
+    setKvNamespace(env.STATE ?? null);
+    await hydrate();
+    return app.fetch(req);
+  },
+  async scheduled(_event: unknown, env: Env) {
+    setKvNamespace(env.STATE ?? null);
     try {
+      await hydrate();
       const r = await pollOnce();
       refreshDerivedStatus();
       if (r.events > 0) console.log(`[indexer] cron: ${r.events} events (blocks ${r.fromBlock}–${r.toBlock})`);

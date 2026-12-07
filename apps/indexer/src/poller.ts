@@ -41,6 +41,67 @@ export interface SplitRecord {
 const store = new Map<string, SplitRecord>();
 let lastProcessedBlock = 0n;
 
+/**
+ * Durable state (Cloudflare Workers KV).
+ *
+ * The in-memory store dies with the isolate: cold starts wiped it (backfill
+ * from scratch), and the HTTP isolate never saw what the cron isolate
+ * indexed. KV is the source of truth; memory is a write-through cache.
+ * `hydrate()` runs before handling any request / cron tick, `persist()`
+ * after every poll that advanced the watermark.
+ */
+interface KVLike {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string): Promise<void>;
+}
+
+let kv: KVLike | null = null;
+
+/** Inject the KV binding (called from the Workers entrypoint with env.STATE). */
+export function setKvNamespace(ns: KVLike | null): void {
+  kv = ns;
+}
+
+const KV_KEY = "state:v1";
+
+interface PersistedState {
+  splits: Record<string, SplitRecord>;
+  lastProcessedBlock: number;
+}
+
+/** Load KV state into memory (no-op when KV is absent or not ahead). */
+export async function hydrate(): Promise<void> {
+  if (!kv) return;
+  try {
+    const raw = await kv.get(KV_KEY);
+    if (!raw) return;
+    const state = JSON.parse(raw) as PersistedState;
+    if (state.lastProcessedBlock > Number(lastProcessedBlock)) {
+      store.clear();
+      for (const [id, rec] of Object.entries(state.splits ?? {})) {
+        store.set(id, rec);
+      }
+      lastProcessedBlock = BigInt(state.lastProcessedBlock);
+    }
+  } catch (err) {
+    console.error("[indexer] KV hydrate failed:", err instanceof Error ? err.message : err);
+  }
+}
+
+/** Write current in-memory state to KV (fire-and-forget safe). */
+export async function persist(): Promise<void> {
+  if (!kv) return;
+  try {
+    const state: PersistedState = {
+      splits: Object.fromEntries(store),
+      lastProcessedBlock: Number(lastProcessedBlock),
+    };
+    await kv.put(KV_KEY, JSON.stringify(state));
+  } catch (err) {
+    console.error("[indexer] KV persist failed:", err instanceof Error ? err.message : err);
+  }
+}
+
 export function getStore(): Map<string, SplitRecord> {
   return store;
 }
@@ -99,6 +160,8 @@ export async function pollOnce(vaultAddress: string = VAULT_ADDR): Promise<{
     chunks += 1n;
   }
   lastProcessedBlock = lastProcessed;
+  // Durable write-through: next isolate (HTTP or cron) resumes from here.
+  await persist();
   // Budget exhausted before reaching head? Return the actual processed range;
   // the next invocation (cron fires every minute) resumes from the watermark.
   if (cursor <= head) {

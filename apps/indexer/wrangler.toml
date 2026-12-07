@@ -18,3 +18,10 @@ AEVUM_RPC_URL = "https://rpc-test.qday.info"
 # Backfill from vault deployment block so pre-deploy splits get indexed.
 START_BLOCK = "4940056"
 # CORS_ORIGIN = "https://splitpay.vercel.app"
+
+# Durable state: split store + block watermark survive isolate restarts.
+# Without KV the in-memory store is lost on every cold start (and the HTTP
+# isolate never sees what the cron isolate indexed).
+[[kv_namespaces]]
+binding = "STATE"
+id = "df80b0f708864168b6719099a7d50625"
