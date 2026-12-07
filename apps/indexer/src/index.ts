@@ -25,7 +25,7 @@ async function pollLoop() {
   }
 }
 
-const app = new Elysia({ name: "splitpay-indexer" })
+const app = new Elysia({ name: "splitpay-indexer", aot: false })
   // CORS: web app (:3000) reads /stats + /splits cross-origin. Without these
   // headers the browser blocks the fetch and getJson silently falls back to [].
   .use(cors({

@@ -80,7 +80,7 @@ const CreateSplitBody = t.Object({
   ]),
 });
 
-const app = new Elysia({ name: "splitpay-api" })
+const app = new Elysia({ name: "splitpay-api", aot: false })
   // CORS: web app (localhost:3000 / deployed origin) calls this API cross-origin.
   // Without it, the browser's OPTIONS preflight 404s and POST /splits "fails to fetch".
   .use(cors({

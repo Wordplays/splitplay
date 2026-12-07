@@ -21,7 +21,8 @@ const reverseMap = new Map<string, string>();
 // Persists to disk where fs is available (Bun/Node). On Cloudflare Workers
 // node:fs is unavailable — the dynamic import fails gracefully and the map
 // stays in-memory (Workers persist via KV in a future iteration).
-const DATA_DIR = process.env.DATA_DIR ?? join(process.cwd(), ".data");
+// Avoid process.cwd() at top level — unavailable on Cloudflare Workers.
+const DATA_DIR = process.env.DATA_DIR ?? (process.cwd ? join(process.cwd(), ".data") : ".data");
 const MAP_FILE = join(DATA_DIR, "split-ids.json");
 
 type FsModule = typeof import("node:fs");

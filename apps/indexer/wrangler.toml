@@ -14,4 +14,5 @@ crons = ["* * * * *"]
 
 [vars]
 # SPLIT_VAULT_ADDRESS / AEVUM_RPC_URL default to @splitpay/shared pinned values.
+AEVUM_RPC_URL = "https://rpc-test.qday.info"
 # CORS_ORIGIN = "https://splitpay.vercel.app"
