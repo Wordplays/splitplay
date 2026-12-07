@@ -44,6 +44,9 @@ export interface CreateSplitInput {
   totalAmount: string;
   /** 2–10 participants; weights must sum to 10_000 bps. */
   participants: Array<{ address: `0x${string}`; weightBps: number }>;
+  /** Optional custom receivers (bps, sum 10_000) — e.g. a merchant wallet.
+   *  Omit and payers receive their own shares back (classic pool). */
+  payees?: Array<{ address: `0x${string}`; weightBps: number }>;
   /** Seconds until expiry: 3600 | 86400 | 259200. */
   expirySeconds: 3600 | 86_400 | 259_200;
 }
@@ -141,6 +144,7 @@ export class SplitPayClient {
       purpose: input.purpose,
       totalAmount: input.totalAmount,
       participants: input.participants,
+      payees: input.payees,
       expirySeconds: input.expirySeconds,
     };
     return this.request("/splits", {

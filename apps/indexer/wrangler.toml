@@ -16,7 +16,8 @@ crons = ["* * * * *"]
 # SPLIT_VAULT_ADDRESS / AEVUM_RPC_URL default to @splitpay/shared pinned values.
 AEVUM_RPC_URL = "https://rpc-test.qday.info"
 # Backfill from vault deployment block so pre-deploy splits get indexed.
-START_BLOCK = "4940056"
+# Vault v2 (payers/payees) deployed at block 5095358.
+START_BLOCK = "5095358"
 # CORS_ORIGIN = "https://splitpay.vercel.app"
 
 # Durable state: split store + block watermark survive isolate restarts.

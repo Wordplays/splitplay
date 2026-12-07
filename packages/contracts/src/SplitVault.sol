@@ -24,7 +24,7 @@ contract SplitVault is ReentrancyGuard {
         uint256 totalAmount;
         uint256 deposited; // total paid so far
         uint64 expiresAt; // unix seconds
-        uint8 participantCount;
+        uint8 participantCount; // number of PAYERS
         Status status;
     }
 
@@ -44,12 +44,18 @@ contract SplitVault is ReentrancyGuard {
     uint256 public nextSplitId = 1;
 
     mapping(uint256 => Split) public splits;
+    /// @dev addresses that must DEPOSIT (the ones splitting the bill)
     mapping(uint256 => address[]) public participantsOf;
-    /// @dev share of each participant in basis points (sum = 10_000)
+    /// @dev addresses that RECEIVE funds on distribute (payees; may differ from payers)
+    mapping(uint256 => address[]) public payeesOf;
+    /// @dev share of each payer in basis points (sum = 10_000)
     mapping(uint256 => mapping(address => uint256)) public weights;
-    /// @dev amount actually deposited by each participant
+    /// @dev share of each payee in basis points (sum = 10_000)
+    mapping(uint256 => mapping(address => uint256)) public payeeWeights;
+    /// @dev amount actually deposited by each payer
     mapping(uint256 => mapping(address => uint256)) public paidAmount;
     mapping(uint256 => mapping(address => bool)) public isParticipant;
+    mapping(uint256 => mapping(address => bool)) public isPayee;
 
     // ---------- Events ----------
 
@@ -85,22 +91,28 @@ contract SplitVault is ReentrancyGuard {
     // ---------- Core ----------
 
     /**
-     * @notice Create a split. Weights are basis points (must sum to 10_000).
+     * @notice Create a split with separated payers and payees.
      * @param token ERC-20 token to escrow (tUSD8).
-     * @param totalAmount Total amount all participants pay together.
-     * @param recipients Recipient addresses (min 2, max MAX_PARTICIPANTS, no dupes).
-     * @param weightsBps Shares in basis points; must sum to BPS_DENOMINATOR.
+     * @param totalAmount Total amount all payers cover together.
+     * @param payers Addresses that must DEPOSIT their share (min 2, max MAX_PARTICIPANTS, no dupes).
+     * @param payeeAddrs Addresses that RECEIVE funds on distribute. Pass empty to make payers the
+     *        recipients (classic "we split the bill among ourselves" behavior).
+     * @param payerWeightsBps Deposit shares in bps; must sum to BPS_DENOMINATOR.
+     * @param payeeWeightsBps Recipient shares in bps; must sum to BPS_DENOMINATOR when
+     *        payeeAddrs is non-empty (ignored otherwise).
      * @param durationSeconds Time-to-live before refunds become available.
      * @return splitId Id of the created split.
      */
     function createSplit(
         IERC20 token,
         uint256 totalAmount,
-        address[] calldata recipients,
-        uint256[] calldata weightsBps,
+        address[] calldata payers,
+        address[] calldata payeeAddrs,
+        uint256[] calldata payerWeightsBps,
+        uint256[] calldata payeeWeightsBps,
         uint64 durationSeconds
     ) external returns (uint256 splitId) {
-        uint256 n = recipients.length;
+        uint256 n = payers.length;
         if (n < 2) revert TooFewParticipants();
         if (n > MAX_PARTICIPANTS) revert TooManyParticipants();
         if (totalAmount == 0) revert ZeroAmount();
@@ -109,14 +121,29 @@ contract SplitVault is ReentrancyGuard {
 
         uint256 weightSum;
         for (uint256 i = 0; i < n; ++i) {
-            if (recipients[i] == address(0)) revert ZeroAddress();
+            if (payers[i] == address(0)) revert ZeroAddress();
             // n <= 10, so O(n^2) dupe check is cheap and avoids extra storage.
             for (uint256 j = i + 1; j < n; ++j) {
-                if (recipients[i] == recipients[j]) revert DuplicateParticipant();
+                if (payers[i] == payers[j]) revert DuplicateParticipant();
             }
-            weightSum += weightsBps[i];
+            weightSum += payerWeightsBps[i];
         }
         if (weightSum != BPS_DENOMINATOR) revert InvalidWeights();
+
+        // Payees: fall back to the payers when omitted (classic mode).
+        bool customPayees = payeeAddrs.length != 0;
+        if (customPayees) {
+            if (payeeAddrs.length != payeeWeightsBps.length) revert InvalidWeights();
+            uint256 payeeSum;
+            for (uint256 i = 0; i < payeeAddrs.length; ++i) {
+                if (payeeAddrs[i] == address(0)) revert ZeroAddress();
+                for (uint256 j = i + 1; j < payeeAddrs.length; ++j) {
+                    if (payeeAddrs[i] == payeeAddrs[j]) revert DuplicateParticipant();
+                }
+                payeeSum += payeeWeightsBps[i];
+            }
+            if (payeeSum != BPS_DENOMINATOR) revert InvalidWeights();
+        }
 
         splitId = nextSplitId++;
 
@@ -131,9 +158,23 @@ contract SplitVault is ReentrancyGuard {
         });
 
         for (uint256 i = 0; i < n; ++i) {
-            participantsOf[splitId].push(recipients[i]);
-            weights[splitId][recipients[i]] = weightsBps[i];
-            isParticipant[splitId][recipients[i]] = true;
+            participantsOf[splitId].push(payers[i]);
+            weights[splitId][payers[i]] = payerWeightsBps[i];
+            isParticipant[splitId][payers[i]] = true;
+        }
+        if (customPayees) {
+            for (uint256 i = 0; i < payeeAddrs.length; ++i) {
+                payeesOf[splitId].push(payeeAddrs[i]);
+                payeeWeights[splitId][payeeAddrs[i]] = payeeWeightsBps[i];
+                isPayee[splitId][payeeAddrs[i]] = true;
+            }
+        } else {
+            // Classic mode: payees mirror payers (share-for-share).
+            for (uint256 i = 0; i < n; ++i) {
+                payeesOf[splitId].push(payers[i]);
+                payeeWeights[splitId][payers[i]] = payerWeightsBps[i];
+                isPayee[splitId][payers[i]] = true;
+            }
         }
 
         emit SplitCreated(splitId, msg.sender, token, totalAmount, splits[splitId].expiresAt, uint8(n));
@@ -185,9 +226,11 @@ contract SplitVault is ReentrancyGuard {
         uint256 total = s.deposited;
         uint256 distributedSoFar;
 
-        for (uint256 i = 0; i < n; ++i) {
-            address recipient = parts[i];
-            uint256 amount = (total * weights[splitId][recipient]) / BPS_DENOMINATOR;
+        address[] memory payeeList = payeesOf[splitId];
+        uint256 payeeN = payeeList.length;
+        for (uint256 i = 0; i < payeeN; ++i) {
+            address recipient = payeeList[i];
+            uint256 amount = (total * payeeWeights[splitId][recipient]) / BPS_DENOMINATOR;
             if (i == n - 1) {
                 // Last recipient receives rounding dust so nothing is stranded.
                 amount = total - distributedSoFar;
@@ -234,6 +277,10 @@ contract SplitVault is ReentrancyGuard {
         return participantsOf[splitId];
     }
 
+    function getPayees(uint256 splitId) external view returns (address[] memory) {
+        return payeesOf[splitId];
+    }
+
     function getSplit(uint256 splitId)
         external
         view
@@ -254,5 +301,10 @@ contract SplitVault is ReentrancyGuard {
     function shareOf(uint256 splitId, address participant) external view returns (uint256) {
         Split storage s = splits[splitId];
         return (s.totalAmount * weights[splitId][participant]) / BPS_DENOMINATOR;
+    }
+
+    function payeeShareOf(uint256 splitId, address payee) external view returns (uint256) {
+        Split storage s = splits[splitId];
+        return (s.deposited * payeeWeights[splitId][payee]) / BPS_DENOMINATOR;
     }
 }

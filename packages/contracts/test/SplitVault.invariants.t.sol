@@ -50,7 +50,7 @@ contract VaultInvariantHandler is Test {
         }
         w[n - 1] = remaining;
 
-        try vault.createSplit(token, 100 * 1e6, rec, w, 1 days) returns (uint256 id) {
+        try vault.createSplit(token, 100 * 1e6, rec, new address[](0), w, new uint256[](0), 1 days) returns (uint256 id) {
             openSplits.push(id);
         } catch {}
     }

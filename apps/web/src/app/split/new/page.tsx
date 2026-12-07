@@ -18,6 +18,8 @@ interface Part {
   address: string;
   pct: number;
   self?: boolean;
+  /** Optional custom receiver — defaults to the participant's own address. */
+  payee?: string;
 }
 
 const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
@@ -57,6 +59,26 @@ export default function NewSplitPage() {
     [participants, pctSum],
   );
 
+  // Custom payees: only sent when at least one participant set a different
+  // receiver. Collapsed payees (same address) merge their weights.
+  const payeesBps = useMemo(() => {
+    const custom = participants.some((p) => p.payee && ADDRESS_RE.test(p.payee));
+    if (!custom) return undefined;
+    const map = new Map<string, number>();
+    for (const p of participants) {
+      const to = p.payee && ADDRESS_RE.test(p.payee) ? p.payee : p.address;
+      const w = Math.round((p.pct / (pctSum || 1)) * SPLIT_LIMITS.maxWeight);
+      map.set(to.toLowerCase(), (map.get(to.toLowerCase()) ?? 0) + w);
+    }
+    return [...map.entries()].map(([addrLower, weightBps]) => {
+      // Restore original checksum casing from the participant/paid values.
+      const orig =
+        participants.find((p) => (p.payee ?? p.address).toLowerCase() === addrLower)?.payee ??
+        participants.find((p) => p.address.toLowerCase() === addrLower)!.address;
+      return { address: orig, weightBps };
+    });
+  }, [participants, pctSum]);
+
   function addAddress() {
     const a = newAddr.trim();
     if (!ADDRESS_RE.test(a)) return;
@@ -84,6 +106,7 @@ export default function NewSplitPage() {
         purpose: purpose.trim() || undefined,
         totalAmount: amount,
         participants: normalizedBps,
+        payees: payeesBps,
         expirySeconds: expiryHours * 3600,
       });
       setResult(res);
@@ -221,10 +244,22 @@ export default function NewSplitPage() {
                     addr={p.address}
                     label={p.self ? "You (Creator)" : `Participant ${i + 1}`}
                     pct={p.pct}
+                    payee={p.payee}
+                    onPayee={(v) =>
+                      setParticipants((ps) => ps.map((q, k) => (k === i ? { ...q, payee: v } : q)))
+                    }
                     onPct={(v) => setPct(i, v)}
                     onRemove={p.self ? undefined : () => setParticipants((ps) => ps.filter((_, k) => k !== i))}
                   />
                 ))}
+
+                <div className="flex items-center justify-between rounded-[4px] border border-dashed border-line px-3.5 py-2.5">
+                  <p className="text-[12px] text-subtle">
+                    Receivers default to the participants themselves. Set a different
+                    <span className="font-semibold text-ink"> receiver </span>
+                    to pay a merchant / third party instead.
+                  </p>
+                </div>
 
                 {participants.length < SPLIT_LIMITS.maxParticipants && (
                   <div className="pt-1">
@@ -387,44 +422,67 @@ function ParticipantRow({
   addr,
   label,
   pct,
+  payee,
+  onPayee,
   onPct,
   onRemove,
 }: {
   addr: string;
   label?: string;
   pct?: number;
+  payee?: string;
+  onPayee?: (v: string) => void;
   onPct?: (v: number) => void;
   onRemove?: () => void;
 }) {
+  const payeeIsCustom = payee !== undefined && payee !== "" && payee.toLowerCase() !== addr.toLowerCase();
   return (
-    <div className="flex items-center justify-between gap-3 rounded-[4px] border border-line bg-canvas px-3.5 py-3">
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[14px] font-semibold text-ink">{short(addr, 4)}</div>
-        {label && <div className="text-[12px] text-subtle">{label}</div>}
-      </div>
-      <div className="flex items-center gap-2">
-        <div className="flex items-center gap-1 rounded-[4px] border border-line bg-surface px-3 py-1.5">
-          <input
-            className="w-12 bg-transparent text-right text-[13px] font-extrabold text-ink outline-none"
-            type="number"
-            min={0}
-            max={100}
-            value={pct ?? ""}
-            onChange={(e) => onPct?.(Number(e.target.value))}
-          />
-          <span className="text-[13px] font-extrabold text-ink">%</span>
+    <div className="flex flex-col gap-2 rounded-[4px] border border-line bg-canvas px-3.5 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[14px] font-semibold text-ink">{short(addr, 4)}</div>
+          {label && <div className="text-[12px] text-subtle">{label}</div>}
         </div>
-        {onRemove && (
-          <button
-            type="button"
-            onClick={onRemove}
-            className="text-subtle transition-colors hover:text-error-fg"
-            title="Remove"
-          >
-            ✕
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 rounded-[4px] border border-line bg-surface px-3 py-1.5">
+            <input
+              className="w-12 bg-transparent text-right text-[13px] font-extrabold text-ink outline-none"
+              type="number"
+              min={0}
+              max={100}
+              value={pct ?? ""}
+              onChange={(e) => onPct?.(Number(e.target.value))}
+            />
+            <span className="text-[13px] font-extrabold text-ink">%</span>
+          </div>
+          {onRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              className="text-subtle transition-colors hover:text-error-fg"
+              title="Remove"
+            >
+              ✕
+            </button>
+          )}
+        </div>
       </div>
+      {onPayee && (
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-semibold text-subtle">Receives</span>
+          <input
+            className="mono min-w-0 flex-1 rounded-[4px] border border-line bg-surface px-2 py-1.5 text-[12px] text-ink outline-none focus:border-action"
+            placeholder={`${short(addr, 4)} (default: self)`}
+            value={payee ?? ""}
+            onChange={(e) => onPayee(e.target.value.trim())}
+            spellCheck={false}
+          />
+          {payeeIsCustom && ADDRESS_RE.test(payee) && <span className="text-[11px] text-action">✓ custom</span>}
+          {payee && payee !== "" && !ADDRESS_RE.test(payee) && (
+            <span className="text-[11px] text-error-fg">invalid address</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

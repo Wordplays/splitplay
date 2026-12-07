@@ -41,7 +41,14 @@ export interface CreateSplitRequest {
   purpose?: string;
   totalAmount: string; // decimal string to avoid JS number issues
   token?: `0x${string}`;
+  /** Who must DEPOSIT their share (min 2, weights sum to 10_000). */
   participants: Array<{
+    address: `0x${string}`;
+    weightBps: number;
+  }>;
+  /** Who RECEIVES the funds on settle. Omit/empty = participants pay
+   *  themselves back (classic pool). Custom = e.g. a merchant address. */
+  payees?: Array<{
     address: `0x${string}`;
     weightBps: number;
   }>;

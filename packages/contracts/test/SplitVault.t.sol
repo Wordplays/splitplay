@@ -40,6 +40,19 @@ contract SplitVaultTest is Test {
 
     // ---------- helpers ----------
 
+    /// @dev v2 signature passthrough: empty payees = payers mirror themselves.
+    function _noopPayees(address[] memory payers) internal pure returns (address[] memory) {
+        return payers;
+    }
+
+    function _noopPayeeW(uint256[] memory w) internal pure returns (uint256[] memory) {
+        return w;
+    }
+
+    function _statusOf(uint256 id) internal view returns (SplitVault.Status status) {
+        (, , , , , , status) = vault.getSplit(id);
+    }
+
     function _approveAll() internal {
         vm.prank(alice);
         token.approve(address(vault), type(uint256).max);
@@ -57,7 +70,7 @@ contract SplitVaultTest is Test {
         w[0] = 5_000;
         w[1] = 5_000;
         vm.prank(alice);
-        return vault.createSplit(token, TOTAL, rec, w, uint64(DAY));
+        return vault.createSplit(token, TOTAL, rec, _noopPayees(rec), w, _noopPayeeW(w), uint64(DAY));
     }
 
     function _createWeighted3() internal returns (uint256) {
@@ -70,7 +83,7 @@ contract SplitVaultTest is Test {
         w[1] = 3_000; // 30%
         w[2] = 2_000; // 20%
         vm.prank(alice);
-        return vault.createSplit(token, TOTAL, rec, w, uint64(DAY));
+        return vault.createSplit(token, TOTAL, rec, _noopPayees(rec), w, _noopPayeeW(w), uint64(DAY));
     }
 
     function _payAll2(uint256 id) internal {
@@ -124,7 +137,7 @@ contract SplitVaultTest is Test {
         w[0] = 10_000;
         vm.prank(alice);
         vm.expectRevert(SplitVault.TooFewParticipants.selector);
-        vault.createSplit(token, TOTAL, rec, w, uint64(DAY));
+        vault.createSplit(token, TOTAL, rec, _noopPayees(rec), w, _noopPayeeW(w), uint64(DAY));
     }
 
     function test_CreateSplit_RevertsTooMany() public {
@@ -137,7 +150,7 @@ contract SplitVaultTest is Test {
         }
         vm.prank(alice);
         vm.expectRevert(SplitVault.TooManyParticipants.selector);
-        vault.createSplit(token, TOTAL, rec, w, uint64(DAY));
+        vault.createSplit(token, TOTAL, rec, _noopPayees(rec), w, _noopPayeeW(w), uint64(DAY));
     }
 
     function test_CreateSplit_RevertsZeroAmount() public {
@@ -149,7 +162,7 @@ contract SplitVaultTest is Test {
         w[1] = 5_000;
         vm.prank(alice);
         vm.expectRevert(SplitVault.ZeroAmount.selector);
-        vault.createSplit(token, 0, rec, w, uint64(DAY));
+        vault.createSplit(token, 0, rec, _noopPayees(rec), w, _noopPayeeW(w), uint64(DAY));
     }
 
     function test_CreateSplit_RevertsZeroToken() public {
@@ -161,7 +174,7 @@ contract SplitVaultTest is Test {
         w[1] = 5_000;
         vm.prank(alice);
         vm.expectRevert(SplitVault.ZeroAddress.selector);
-        vault.createSplit(IERC20(address(0)), TOTAL, rec, w, uint64(DAY));
+        vault.createSplit(IERC20(address(0)), TOTAL, rec, _noopPayees(rec), w, _noopPayeeW(w), uint64(DAY));
     }
 
     function test_CreateSplit_RevertsBadWeightSum() public {
@@ -173,7 +186,7 @@ contract SplitVaultTest is Test {
         w[1] = 5_000;
         vm.prank(alice);
         vm.expectRevert(SplitVault.InvalidWeights.selector);
-        vault.createSplit(token, TOTAL, rec, w, uint64(DAY));
+        vault.createSplit(token, TOTAL, rec, _noopPayees(rec), w, _noopPayeeW(w), uint64(DAY));
     }
 
     function test_CreateSplit_RevertsDuplicateParticipant() public {
@@ -185,7 +198,7 @@ contract SplitVaultTest is Test {
         w[1] = 5_000;
         vm.prank(alice);
         vm.expectRevert(SplitVault.DuplicateParticipant.selector);
-        vault.createSplit(token, TOTAL, rec, w, uint64(DAY));
+        vault.createSplit(token, TOTAL, rec, _noopPayees(rec), w, _noopPayeeW(w), uint64(DAY));
     }
 
     function test_CreateSplit_RevertsZeroDuration() public {
@@ -197,7 +210,7 @@ contract SplitVaultTest is Test {
         w[1] = 5_000;
         vm.prank(alice);
         vm.expectRevert(SplitVault.InvalidWeights.selector);
-        vault.createSplit(token, TOTAL, rec, w, 0);
+        vault.createSplit(token, TOTAL, rec, _noopPayees(rec), w, _noopPayeeW(w), 0);
     }
 
     // ---------- deposit ----------
@@ -313,7 +326,7 @@ contract SplitVaultTest is Test {
         w[2] = 3_333;
 
         vm.prank(alice);
-        uint256 id = vault.createSplit(token, oddTotal, rec, w, uint64(DAY));
+        uint256 id = vault.createSplit(token, oddTotal, rec, _noopPayees(rec), w, _noopPayeeW(w), uint64(DAY));
         _approveAll();
 
         vm.prank(alice);
@@ -407,5 +420,90 @@ contract SplitVaultTest is Test {
     function test_Refund_RevertsUnknownSplit() public {
         vm.expectRevert(SplitVault.SplitNotFound.selector);
         vault.refund(999);
+    }
+
+    // ---------- v2: payers ≠ payees ----------
+
+    /// @dev Two friends pay a 100 tUSD8 restaurant bill; the restaurant wallet
+    ///      (mallory, a non-payer) receives 100% on settle. No looping back.
+    function test_CustomPayees_TwoPayers_MerchantReceivesAll() public {
+        address[] memory payers = new address[](2);
+        payers[0] = alice;
+        payers[1] = bob;
+        uint256[] memory pw = new uint256[](2);
+        pw[0] = 5_000;
+        pw[1] = 5_000;
+        address[] memory payees = new address[](1);
+        payees[0] = mallory; // "merchant"
+        uint256[] memory payeeW = new uint256[](1);
+        payeeW[0] = 10_000;
+
+        vm.prank(alice);
+        uint256 id = vault.createSplit(token, TOTAL, payers, payees, pw, payeeW, uint64(DAY));
+
+        _approveAll();
+        vm.prank(alice);
+        vault.deposit(id);
+        vm.prank(bob);
+        vault.deposit(id);
+
+        assertEq(token.balanceOf(mallory), 0);
+        vm.prank(mallory); // anyone may trigger
+        vault.distribute(id);
+
+        // Merchant got everything; payers got nothing back.
+        assertEq(token.balanceOf(mallory), TOTAL);
+        assertEq(token.balanceOf(alice), 1_000_000 * UNIT - 50 * UNIT);
+        assertEq(token.balanceOf(bob), 1_000_000 * UNIT - 50 * UNIT);
+        assertEq(uint8(_statusOf(id)), uint8(SplitVault.Status.Settled));
+    }
+
+    /// @dev Mixed payees: 60% to the merchant, 40% rebate back to one payer.
+    function test_CustomPayees_MixedSplit() public {
+        address[] memory payers = new address[](2);
+        payers[0] = alice;
+        payers[1] = bob;
+        uint256[] memory pw = new uint256[](2);
+        pw[0] = 5_000;
+        pw[1] = 5_000;
+        address[] memory payees = new address[](2);
+        payees[0] = mallory;
+        payees[1] = bob;
+        uint256[] memory payeeW = new uint256[](2);
+        payeeW[0] = 6_000;
+        payeeW[1] = 4_000;
+
+        vm.prank(alice);
+        uint256 id = vault.createSplit(token, TOTAL, payers, payees, pw, payeeW, uint64(DAY));
+
+        _approveAll();
+        vm.prank(alice);
+        vault.deposit(id);
+        vm.prank(bob);
+        vault.deposit(id);
+        vm.prank(alice);
+        vault.distribute(id);
+
+        assertEq(token.balanceOf(mallory), 60 * UNIT);
+        assertEq(token.balanceOf(bob), 1_000_000 * UNIT - 50 * UNIT + 40 * UNIT);
+        assertEq(token.balanceOf(alice), 1_000_000 * UNIT - 50 * UNIT);
+    }
+
+    /// @dev Payee weights must sum to 10_000 when provided.
+    function test_CustomPayees_RevertsBadPayeeWeights() public {
+        address[] memory payers = new address[](2);
+        payers[0] = alice;
+        payers[1] = bob;
+        uint256[] memory pw = new uint256[](2);
+        pw[0] = 5_000;
+        pw[1] = 5_000;
+        address[] memory payees = new address[](1);
+        payees[0] = mallory;
+        uint256[] memory payeeW = new uint256[](1);
+        payeeW[0] = 9_999; // wrong
+
+        vm.prank(alice);
+        vm.expectRevert(SplitVault.InvalidWeights.selector);
+        vault.createSplit(token, TOTAL, payers, payees, pw, payeeW, uint64(DAY));
     }
 }

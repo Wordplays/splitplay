@@ -33,6 +33,8 @@ export interface CreateSplitBody {
   purpose?: string;
   totalAmount: string;
   participants: Array<{ address: string; weightBps: number }>;
+  /** Optional custom receivers (bps, sum 10_000). Omit = payers receive back. */
+  payees?: Array<{ address: string; weightBps: number }>;
   expirySeconds: number;
 }
 

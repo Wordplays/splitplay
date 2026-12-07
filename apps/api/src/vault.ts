@@ -37,8 +37,10 @@ export const SPLIT_VAULT_ABI = [
     inputs: [
       { name: "token", type: "address" },
       { name: "totalAmount", type: "uint256" },
-      { name: "recipients", type: "address[]" },
-      { name: "weightsBps", type: "uint256[]" },
+      { name: "payers", type: "address[]" },
+      { name: "payees", type: "address[]" },
+      { name: "payerWeightsBps", type: "uint256[]" },
+      { name: "payeeWeightsBps", type: "uint256[]" },
       { name: "durationSeconds", type: "uint64" },
     ],
     outputs: [{ name: "splitId", type: "uint256" }],

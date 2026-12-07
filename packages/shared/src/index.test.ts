@@ -38,9 +38,9 @@ describe("constants", () => {
     expect(USD8_ADDRESS).toBe("0xc5F04ac39CD841B1eBC90Dc10E61665a0520062E");
   });
 
-  test("SPLIT_VAULT_ADDRESS is the deployed & verified SplitVault on Aevum 44005", () => {
+  test("SPLIT_VAULT_ADDRESS is the deployed & verified SplitVault v2 on Aevum 44005", () => {
     expect(SPLIT_VAULT_ADDRESS).toBe(
-      "0x8C07ee93faC385f15CaF644E9c976587ef6a1BF0",
+      "0x77C46A3824f0395317d390B5C7d798AC5BEB4ec3",
     );
   });
 

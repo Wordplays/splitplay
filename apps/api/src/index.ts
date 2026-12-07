@@ -74,6 +74,15 @@ const CreateSplitBody = t.Object({
     }),
     { minItems: SPLIT_LIMITS.minParticipants, maxItems: SPLIT_LIMITS.maxParticipants },
   ),
+  payees: t.Optional(
+    t.Array(
+      t.Object({
+        address: addressType,
+        weightBps: t.Integer({ minimum: 1, maximum: 10_000 }),
+      }),
+      { minItems: 1, maxItems: SPLIT_LIMITS.maxParticipants },
+    ),
+  ),
   expirySeconds: t.Union([
     t.Literal(EXPIRY_OPTIONS.oneHour),
     t.Literal(EXPIRY_OPTIONS.oneDay),
@@ -292,7 +301,7 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
         };
       }
 
-      const { purpose, totalAmount, participants, expirySeconds } = body;
+      const { purpose, totalAmount, participants, payees, expirySeconds } = body;
       if (purpose) setPurpose("pending", purpose); // TODO: set after splitId known
 
       // Validate weights sum to 10_000 (contract reverts otherwise, fail fast here).
@@ -301,7 +310,15 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
         set.status = 400;
         return {
           error: "Invalid weights",
-          detail: `Weights must sum to ${SPLIT_LIMITS.maxWeight} bps, got ${weightSum}.`,
+          detail: `Payer weights must sum to ${SPLIT_LIMITS.maxWeight} bps, got ${weightSum}.`,
+        };
+      }
+      const payeeWeightSum = (payees ?? []).reduce((acc, p) => acc + p.weightBps, 0);
+      if (payees?.length && payeeWeightSum !== SPLIT_LIMITS.maxWeight) {
+        set.status = 400;
+        return {
+          error: "Invalid payee weights",
+          detail: `Payee weights must sum to ${SPLIT_LIMITS.maxWeight} bps, got ${payeeWeightSum}.`,
         };
       }
 
@@ -317,7 +334,9 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
             TOKEN_ADDR,
             totalAmountWei,
             participants.map((p) => p.address as `0x${string}`),
+            (payees ?? []).map((p) => p.address as `0x${string}`),
             participants.map((p) => BigInt(p.weightBps)),
+            (payees ?? []).map((p) => BigInt(p.weightBps)),
             BigInt(expirySeconds),
           ],
         });
@@ -375,7 +394,9 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
         summary: "Create a split",
         description:
           "Creates a split on SplitVault via the relayer wallet (no gas needed for the caller). " +
-          "Weights are in basis points and MUST sum to 10000. expirySeconds: 3600 (1h), 86400 (1d), or 259200 (3d). " +
+          "Payer weights are in basis points and MUST sum to 10000. expirySeconds: 3600 (1h), 86400 (1d), or 259200 (3d). " +
+          "Optional `payees`: who receives the funds on settle (also bps, sum 10000). Omit it and payers receive " +
+          "their own shares back (classic pool). Use payees for e.g. a merchant wallet. " +
           "Returns a public UUID (`splitId`) to use everywhere, plus the on-chain numericId and txHash. " +
           "Currently free — x402 pay-per-use gate ships with the facilitator (X402_ENABLED).",
       },

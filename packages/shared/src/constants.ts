@@ -16,10 +16,12 @@ export const USD8_ADDRESS =
   "0xc5F04ac39CD841B1eBC90Dc10E61665a0520062E" as const;
 
 /** SplitVault contract address — deployed & verified on Aevum testnet (44005).
- *  Deploy tx: 0x91567322a73da0b56d0c123e8da24e40f284e5db068bd409f4e7213fd6a2d62a
- *  Verified:  https://explorer-test.qday.info/address/0x8C07ee93faC385f15CaF644E9c976587ef6a1BF0 */
+ *  v2: separated payers (deposit) from payees (receive) — enables
+ *  "friends pay, merchant receives" without funds looping back.
+ *  Deploy tx: see broadcast/Deploy.s.sol/44005/run-latest.json
+ *  v1 (classic mode, payer=payee): 0x8C07ee93faC385f15CaF644E9c976587ef6a1BF0 */
 export const SPLIT_VAULT_ADDRESS =
-  "0x8C07ee93faC385f15CaF644E9c976587ef6a1BF0" as const;
+  "0x77C46A3824f0395317d390B5C7d798AC5BEB4ec3" as const;
 
 /** Fee charged per x402 API request, in tUSD8 base units (0.01 tUSD8, 6 decimals). */
 export const API_FEE_PER_REQUEST = 10_000n; // 0.01 * 1e6
