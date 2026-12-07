@@ -5,9 +5,15 @@
 
 /** Payment token: tUSD8 (testnet stablecoin, 6 decimals).
  *  Official address from https://qday.io/official-links (Aevum · 44005).
- *  USDC-style: EIP-2612 permit + EIP-3009 signed transfers. */
+ *  USDC-style: EIP-2612 permit + EIP-3009 signed transfers.
+ *  ⚠️ MOCK override for the demo: the official token is not mintable and the
+ *  faucet does not provide it, so we point the stack at our own MockERC20
+ *  (open mint, 6 decimals, EVM-version paris — Aevum rejects Cancun MCOPY).
+ *  Demo mint tx: 0x31d1a13eb0712dcc5cfcf394c15ff6be11346fb5084e802eaada10911ef9cfc3
+ *  To use the official token instead, restore the address below.
+ *  Official: 0x456569838f1d43009A91ebA4263147Afd7233483 */
 export const USD8_ADDRESS =
-  "0x456569838f1d43009A91ebA4263147Afd7233483" as const;
+  "0xc5F04ac39CD841B1eBC90Dc10E61665a0520062E" as const;
 
 /** SplitVault contract address — deployed & verified on Aevum testnet (44005).
  *  Deploy tx: 0x91567322a73da0b56d0c123e8da24e40f284e5db068bd409f4e7213fd6a2d62a

@@ -284,7 +284,8 @@ describe("x402 primitives", () => {
     expect(d.name).toBe("tUSD8");
     expect(d.version).toBe("2");
     expect(d.chainId).toBe(44005);
-    expect(d.verifyingContract).toBe("0x456569838f1d43009A91ebA4263147Afd7233483");
+    // Demo mock token address (official: 0x456569838f1d43009A91ebA4263147Afd7233483)
+    expect(d.verifyingContract).toBe("0xc5F04ac39CD841B1eBC90Dc10E61665a0520062E");
   });
 
   test("buildAuthorization parses decimal amounts to 6-decimal base units", () => {

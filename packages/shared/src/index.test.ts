@@ -32,9 +32,10 @@ describe("aevumTestnet", () => {
 });
 
 describe("constants", () => {
-  test("USD8_ADDRESS is the official tUSD8 on Aevum 44005", () => {
-    // Source: https://qday.io/official-links (Contract addresses table)
-    expect(USD8_ADDRESS).toBe("0x456569838f1d43009A91ebA4263147Afd7233483");
+  test("USD8_ADDRESS is the demo mock token (mintable) on Aevum 44005", () => {
+    // MockERC20 deployed for the demo — official faucet has no tUSD8.
+    // Official token (restore if needed): 0x456569838f1d43009A91ebA4263147Afd7233483
+    expect(USD8_ADDRESS).toBe("0xc5F04ac39CD841B1eBC90Dc10E61665a0520062E");
   });
 
   test("SPLIT_VAULT_ADDRESS is the deployed & verified SplitVault on Aevum 44005", () => {
