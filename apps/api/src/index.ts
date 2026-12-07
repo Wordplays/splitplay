@@ -86,6 +86,11 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
   // aot:false (Workers requirement) disables Elysia's AoT schema compiler,
   // so provide the OpenAPI detail map explicitly for rich descriptions.
   .use(openapi({
+    // embedSpec: true — the plugin otherwise caches a single Response for the
+    // docs page and reuses it across requests, which 500s on the 2nd visit
+    // ("Body object should not be disturbed or locked"). Embedding the spec
+    // (small: 4 endpoints) makes each request build a fresh Response.
+    embedSpec: true,
     documentation: {
       info: {
         title: "SplitPay API",
