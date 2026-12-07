@@ -330,3 +330,9 @@ console.log(
 );
 
 export type App = typeof app;
+
+// Cloudflare Workers entrypoint (ES Module format): wrangler requires a
+// default export. Local dev keeps .listen() via bun --hot above.
+export default {
+  fetch: (req: Request) => app.fetch(req),
+};
