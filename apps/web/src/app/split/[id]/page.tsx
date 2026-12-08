@@ -208,8 +208,14 @@ export default function SplitDetailPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-7 lg:flex-row lg:items-start">
-          {/* Left column */}
-          <div className="flex w-full flex-col gap-5 lg:w-[760px] lg:shrink-0">
+          {/* Left column — goes full width once the expiry/QR cards are hidden */}
+          <div
+            className={
+              status === "settled" || status === "refunded"
+                ? "flex w-full flex-col gap-5"
+                : "flex w-full flex-col gap-5 lg:w-[760px] lg:shrink-0"
+            }
+          >
             {/* Summary Card */}
             <div className="card flex flex-col gap-4 p-7">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -400,10 +406,10 @@ export default function SplitDetailPage() {
             )}
           </div>
 
-          {/* Right column */}
-          <div className="flex w-full flex-col gap-5 lg:w-[412px] lg:shrink-0">
-            {/* Expiry Card — hidden once the split is settled/refunded */}
-            {status !== "settled" && status !== "refunded" && (
+          {/* Right column (expiry + QR) — hidden entirely once settled/refunded */}
+          {status !== "settled" && status !== "refunded" && (
+            <div className="flex w-full flex-col gap-5 lg:w-[412px] lg:shrink-0">
+              {/* Expiry Card */}
               <div className="flex flex-col gap-1.5 rounded-[8px] border border-line bg-surface p-6">
                 <div className="text-[12px] font-semibold text-subtle">Expires in</div>
                 <div className="text-[28px] font-extrabold text-waiting-fg">
@@ -413,10 +419,8 @@ export default function SplitDetailPage() {
                   Auto-refunds paid shares if unpaid at deadline.
                 </div>
               </div>
-            )}
 
-            {/* QR Share Card — only relevant while collecting deposits */}
-            {(status === "waiting" || status === "expired") && (
+              {/* QR Share Card — only relevant while collecting deposits */}
               <div className="flex flex-col items-center gap-3.5 rounded-[8px] border border-line bg-surface p-6">
                 <div className="flex h-[120px] w-[120px] items-center justify-center rounded-[8px] border border-line bg-canvas p-2.5">
                   {mounted && <QRCodeSVG value={window.location.href} size={96} bgColor="transparent" fgColor="#1A1A1A" />}
@@ -429,8 +433,8 @@ export default function SplitDetailPage() {
                   {copied ? "Copied!" : "Copy split link"}
                 </button>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       )}
     </Shell>
