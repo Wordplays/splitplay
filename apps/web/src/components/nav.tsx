@@ -84,9 +84,6 @@ export function Footer() {
           <a href="https://explorer-test.qday.info" target="_blank" rel="noreferrer" className="hover:text-action">
             Explorer
           </a>
-          <a href="https://faucet.qday.info" target="_blank" rel="noreferrer" className="hover:text-action">
-            Faucet
-          </a>
         </div>
       </div>
     </footer>

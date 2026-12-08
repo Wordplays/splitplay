@@ -133,6 +133,41 @@ export default function Home() {
         </div>
       </section>
 
+      {/* How It Works */}
+      <section className="border-b border-line bg-canvas">
+        <div className="mx-auto max-w-[1440px] px-4 py-14 md:px-16">
+          <span className="text-[12px] font-semibold text-action">How it works</span>
+          <h2 className="mt-2 text-[26px] font-black tracking-[-0.8px] text-ink md:text-[32px]">
+            Three steps from bill to settled.
+          </h2>
+          <div className="mt-7 grid gap-6 md:grid-cols-3">
+            {[
+              {
+                step: "01",
+                title: "Create the split",
+                body: "Pick participants and percentage shares, and optionally a receiver — like a merchant who gets the whole pot while friends chip in. SplitPay submits the createSplit call to SplitVault for you.",
+              },
+              {
+                step: "02",
+                title: "Everyone deposits",
+                body: "Share the link or QR. Each participant deposits their share in tUSD8 straight into escrow — the vault holds the funds, nobody (not even SplitPay) can touch them mid-split.",
+              },
+              {
+                step: "03",
+                title: "Auto-settle or refund",
+                body: "When all deposits land, the creator distributes in one transaction — everyone gets their share instantly (~1.4s finality). If the deadline passes with unpaid shares, remaining funds are refunded on-chain.",
+              },
+            ].map((s) => (
+              <div key={s.step} className="flex flex-col gap-3 rounded-[8px] border border-line bg-surface p-7 shadow-card">
+                <span className="text-[13px] font-black tracking-[2px] text-action">{s.step}</span>
+                <h3 className="text-[19px] font-extrabold text-ink">{s.title}</h3>
+                <p className="text-[14px] leading-[22px] text-subtle">{s.body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* Recent Splits Ledger */}
       <section className="bg-surface">
         <div className="mx-auto max-w-[1440px] px-4 py-12 md:px-16">
