@@ -371,34 +371,60 @@ export default function SplitDetailPage() {
                 ))}
               </div>
             )}
+
+            {/* Distribution trail — who received what (transparency) */}
+            {trail && trail.distributions.length > 0 && (
+              <div className="overflow-hidden rounded-[8px] border border-line bg-surface">
+                <div className="border-b border-line bg-canvas px-6 py-3.5 text-[14px] font-extrabold text-ink">
+                  Distribution trail (indexer)
+                </div>
+                {trail.distributions.map((d, i) => (
+                  <div key={i} className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-6 py-3 text-sm last:border-0">
+                    <span className="flex items-center gap-2">
+                      <span className="text-[13px]">→</span>
+                      <span className="mono text-[13px] text-ink">{short(d.recipient, 4)}</span>
+                      {address && d.recipient.toLowerCase() === address.toLowerCase() && (
+                        <span className="rounded-[4px] bg-paid-bg px-[8px] py-[2px] text-[11px] font-semibold text-paid-fg">You</span>
+                      )}
+                    </span>
+                    <span className="text-[13px] font-semibold text-paid-fg">+{fmtUsd(BigInt(d.amount))} tUSD8</span>
+                    <TxLink hash={d.txHash} />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Right column */}
           <div className="flex w-full flex-col gap-5 lg:w-[412px] lg:shrink-0">
-            {/* Expiry Card */}
-            <div className="flex flex-col gap-1.5 rounded-[8px] border border-line bg-surface p-6">
-              <div className="text-[12px] font-semibold text-subtle">Expires in</div>
-              <div className="text-[28px] font-extrabold text-waiting-fg">
-                {split ? <Countdown expiresAt={split.expiresAt} /> : "—"}
+            {/* Expiry Card — hidden once the split is settled/refunded */}
+            {status !== "settled" && status !== "refunded" && (
+              <div className="flex flex-col gap-1.5 rounded-[8px] border border-line bg-surface p-6">
+                <div className="text-[12px] font-semibold text-subtle">Expires in</div>
+                <div className="text-[28px] font-extrabold text-waiting-fg">
+                  {split ? <Countdown expiresAt={split.expiresAt} /> : "—"}
+                </div>
+                <div className="text-[13px] text-subtle">
+                  Auto-refunds paid shares if unpaid at deadline.
+                </div>
               </div>
-              <div className="text-[13px] text-subtle">
-                Auto-refunds paid shares if unpaid at deadline.
-              </div>
-            </div>
+            )}
 
-            {/* QR Share Card */}
-            <div className="flex flex-col items-center gap-3.5 rounded-[8px] border border-line bg-surface p-6">
-              <div className="flex h-[120px] w-[120px] items-center justify-center rounded-[8px] border border-line bg-canvas p-2.5">
-                {mounted && <QRCodeSVG value={window.location.href} size={96} bgColor="transparent" fgColor="#1A1A1A" />}
+            {/* QR Share Card — only relevant while collecting deposits */}
+            {(status === "waiting" || status === "expired") && (
+              <div className="flex flex-col items-center gap-3.5 rounded-[8px] border border-line bg-surface p-6">
+                <div className="flex h-[120px] w-[120px] items-center justify-center rounded-[8px] border border-line bg-canvas p-2.5">
+                  {mounted && <QRCodeSVG value={window.location.href} size={96} bgColor="transparent" fgColor="#1A1A1A" />}
+                </div>
+                <button
+                  type="button"
+                  onClick={copyLink}
+                  className="w-full rounded-[4px] border border-line bg-canvas px-4 py-2.5 text-[13px] font-semibold text-ink transition-colors hover:bg-surface"
+                >
+                  {copied ? "Copied!" : "Copy split link"}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={copyLink}
-                className="w-full rounded-[4px] border border-line bg-canvas px-4 py-2.5 text-[13px] font-semibold text-ink transition-colors hover:bg-surface"
-              >
-                {copied ? "Copied!" : "Copy split link"}
-              </button>
-            </div>
+            )}
           </div>
         </div>
       )}
