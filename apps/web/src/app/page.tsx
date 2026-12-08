@@ -4,18 +4,20 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { StatusBadge, TxLink } from "@/components/ui";
 import { short, fmtUsd } from "@/lib/wallet";
-import { fetchStats, fetchRecentSplits, type IndexerStats, type IndexerSplit } from "@/lib/api";
+import { fetchStats, fetchRecentSplits, fetchIdIndex, type IndexerStats, type IndexerSplit } from "@/lib/api";
 
 /** Landing — hero + stats strip + two surfaces + recent on-chain activity (design export Screen 1). */
 export default function Home() {
   const [stats, setStats] = useState<IndexerStats | null>(null);
   const [recent, setRecent] = useState<IndexerSplit[]>([]);
+  const [idIndex, setIdIndex] = useState<{ mappings: Record<string, string>; purposes: Record<string, string> }>({ mappings: {}, purposes: {} });
 
   useEffect(() => {
     let alive = true;
     const load = () => {
       fetchStats().then((s) => alive && setStats(s));
       fetchRecentSplits().then((r) => alive && setRecent(r));
+      fetchIdIndex().then((i) => alive && setIdIndex(i));
     };
     load();
     // Stats live on-chain — poll so the landing page updates without a reload.
@@ -201,11 +203,13 @@ export default function Home() {
                     </td>
                   </tr>
                 ) : (
-                  recent.map((s) => (
+                  recent.map((s) => {
+                    const publicId = idIndex.mappings[s.id] ?? s.id;
+                    return (
                     <tr key={s.id} className="border-b border-line last:border-0">
                       <td className="px-5 py-3.5">
-                        <Link href={`/split/${s.id}`} className="text-[14px] font-semibold text-ink hover:text-action">
-                          Split #{s.id}
+                        <Link href={`/split/${publicId}`} className="text-[14px] font-semibold text-ink hover:text-action">
+                          {idIndex.purposes[s.id] || `Split #${s.id}`}
                         </Link>
                       </td>
                       <td className="px-5 py-3.5 text-[14px] text-subtle">{s.participantCount} participants</td>
@@ -216,7 +220,8 @@ export default function Home() {
                         <span className="ml-2 text-xs text-subtle">by {short(s.creator)}</span>
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>

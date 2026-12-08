@@ -4,17 +4,21 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { StatusBadge } from "@/components/ui";
 import { useWallet, fmtUsd, short } from "@/lib/wallet";
-import { fetchRecentSplits, type IndexerSplit } from "@/lib/api";
+import { fetchRecentSplits, fetchIdIndex, type IndexerSplit } from "@/lib/api";
 
 /** My splits — design export Screen 4. Reads indexed splits, filters by wallet. */
 export default function MySplitsPage() {
   const { address, hasWallet, connect } = useWallet();
   const [splits, setSplits] = useState<IndexerSplit[]>([]);
+  const [idIndex, setIdIndex] = useState<{ mappings: Record<string, string>; purposes: Record<string, string> }>({ mappings: {}, purposes: {} });
   const [tab, setTab] = useState<"all" | "mine" | "part">("all");
 
   useEffect(() => {
     // Poll periodically so newly created splits appear without a manual reload.
-    const load = () => fetchRecentSplits().then((s) => setSplits([...s].reverse()));
+    const load = () => {
+      fetchRecentSplits().then((s) => setSplits([...s].reverse()));
+      fetchIdIndex().then(setIdIndex);
+    };
     load();
     const t = setInterval(load, 15_000);
     return () => clearInterval(t);
@@ -138,9 +142,14 @@ export default function MySplitsPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((s) => (
+              {filtered.map((s) => {
+                const publicId = idIndex.mappings[s.id] ?? s.id;
+                const purpose = idIndex.purposes[s.id];
+                return (
                 <tr key={s.id} className="border-b border-line last:border-0">
-                  <td className="px-6 py-4 text-[14px] font-semibold text-ink">Split #{s.id}</td>
+                  <td className="px-6 py-4 text-[14px] font-semibold text-ink">
+                    {purpose || `Split #${s.id}`}
+                  </td>
                   <td className="px-6 py-4 text-[14px] font-semibold text-ink">{fmtUsd(s.totalAmount)} tUSD8</td>
                   <td className="px-6 py-4 text-[13px] text-subtle">
                     {s.deposits.length} / {s.participantCount} paid
@@ -150,12 +159,13 @@ export default function MySplitsPage() {
                     {s.status === "settled" ? "Settled" : new Date(s.expiresAt * 1000).toLocaleDateString()}
                   </td>
                   <td className="px-6 py-4">
-                    <Link href={`/split/${s.id}`} className="text-[13px] font-semibold text-action hover:underline">
+                    <Link href={`/split/${publicId}`} className="text-[13px] font-semibold text-action hover:underline">
                       View
                     </Link>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

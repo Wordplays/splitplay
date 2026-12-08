@@ -109,6 +109,15 @@ export async function fetchRecentSplits(): Promise<IndexerSplit[]> {
   return Array.isArray(data) ? data.slice(-8).reverse() : [];
 }
 
+/**
+ * Public UUID + purpose per numeric split id (from the API). The indexer keys
+ * everything by on-chain numeric id, but public URLs use UUIDs — this merge
+ * layer keeps "My splits" / landing links stable across API restarts.
+ */
+export async function fetchIdIndex(): Promise<{ mappings: Record<string, string>; purposes: Record<string, string> }> {
+  return getJson(`${API_URL}/splits-index`, { mappings: {}, purposes: {} });
+}
+
 export async function createSplit(body: CreateSplitBody): Promise<CreateSplitResult> {
   try {
     const res = await fetch(`${API_URL}/splits`, {

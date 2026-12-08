@@ -11,7 +11,18 @@ import {
   aevumTestnet,
 } from "@splitpay/shared";
 import { SPLIT_VAULT_ABI, getRelayer, publicClient, aevumGasOverrides } from "./vault";
-import { getPurpose, putSplit, setPurpose, publicIdFor, numericIdFor, splitStatusFromChain, makeParticipants } from "./store";
+import {
+  getPurpose,
+  putSplit,
+  setPurpose,
+  publicIdFor,
+  numericIdFor,
+  splitStatusFromChain,
+  makeParticipants,
+  setKvNamespace,
+  allIdMappings,
+  allPurposes,
+} from "./store";
 
 /**
  * SplitPay API — x402 pay-per-use split payment infrastructure.
@@ -153,6 +164,23 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
       description: "High-level counters for the landing-page live strip (full per-split data lives on the indexer).",
     },
   })
+  .get(
+    "/splits-index",
+    async () => {
+      // Public UUIDs + purposes keyed by numeric on-chain id. The web "My
+      // splits" page merges this with the indexer's split list (which is
+      // keyed by numeric id) so links always use stable public UUIDs.
+      const [mappings, purposes] = await Promise.all([allIdMappings(), allPurposes()]);
+      return { mappings, purposes };
+    },
+    {
+      detail: {
+        tags: ["Splits"],
+        summary: "Public id mapping (numeric -> UUID) + purposes",
+        description: "Merge layer for clients that read the indexer (numeric ids) but need public split URLs.",
+      },
+    },
+  )
   .get(
     "/splits/:id",
     async ({ params: { id }, set }) => {
@@ -419,4 +447,16 @@ export type App = typeof app;
 // default export. NOTE: a default export shaped like a server config makes
 // `bun run` auto-serve it, which would clash with app.listen() — so only
 // export the handler when actually running on Workers.
-export default isWorkers ? { fetch: (req: Request) => app.fetch(req) } : undefined;
+// Cloudflare Workers entrypoint (ES Module format): wrangler requires a
+// default export. NOTE: a default export shaped like a server config makes
+// `bun run` auto-serve it, which would clash with app.listen() — so only
+// export the handler when actually running on Workers.
+export default isWorkers
+  ? {
+      async fetch(request: Request, env: { STATE?: KVNamespace }): Promise<Response> {
+        // Inject the durable KV binding (uuid<->numeric map + purposes).
+        setKvNamespace((env.STATE as never) ?? null);
+        return app.fetch(request);
+      },
+    }
+  : undefined;

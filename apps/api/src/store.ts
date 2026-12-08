@@ -51,7 +51,51 @@ function loadIdMap(): void {
   });
 }
 
+/** KV binding (Cloudflare Workers) — survives isolate restarts on edge. */
+interface KVLike {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string): Promise<void>;
+}
+let kv: KVLike | null = null;
+let kvLoaded = false;
+let purposesLoaded = false;
+
+/** Inject the KV binding (called from the Workers entrypoint with env.STATE). */
+export function setKvNamespace(ns: KVLike | null): void {
+  kv = ns;
+  kvLoaded = false;
+  purposesLoaded = false;
+}
+
+const KV_KEY = "api:idmap:v1";
+
+/** Load the persisted mapping into memory (once per isolate, before use). */
+async function ensureLoaded(): Promise<void> {
+  if (kvLoaded || !kv) return;
+  kvLoaded = true;
+  try {
+    const raw = await kv.get(KV_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    for (const [num, uuid] of Object.entries(parsed)) {
+      if (!idMap.has(num)) idMap.set(num, uuid);
+      if (!reverseMap.has(uuid)) reverseMap.set(uuid, num);
+    }
+  } catch {
+    /* corrupt/unreachable KV — stay in-memory */
+  }
+}
+
 async function persistIdMap(): Promise<void> {
+  // Workers: write-through to KV (durable). Node/Bun: write to disk.
+  if (kv) {
+    try {
+      await kv.put(KV_KEY, JSON.stringify(Object.fromEntries(idMap)));
+    } catch {
+      /* non-fatal: mapping still works in-memory this run */
+    }
+    return;
+  }
   const fs = await getFs();
   if (!fs) return; // in-memory only on edge runtimes
   try {
@@ -66,6 +110,7 @@ loadIdMap();
 
 /** Get or create the public UUID for a numeric on-chain split id. */
 export async function publicIdFor(numericId: string): Promise<string> {
+  await ensureLoaded();
   const existing = idMap.get(numericId);
   if (existing) return existing;
   const uuid = randomUUID();
@@ -84,6 +129,22 @@ export function numericIdFor(id: string): string | null {
   return null;
 }
 
+/**
+ * Full numeric -> UUID map (for the web "My splits" page, which reads split
+ * facts from the indexer — keyed by numeric id — but needs public UUIDs).
+ * Optionally merges extra purposes keyed by numeric id.
+ */
+export async function allIdMappings(): Promise<Record<string, string>> {
+  await ensureLoaded();
+  return Object.fromEntries(idMap);
+}
+
+/** Purpose metadata by numeric id (may be null after isolate restarts). */
+export async function allPurposes(): Promise<Record<string, string>> {
+  await ensurePurposesLoaded();
+  return Object.fromEntries(purposes);
+}
+
 export function putSplit(split: Split): void {
   splits.set(split.id, split);
 }
@@ -94,6 +155,34 @@ export function getSplit(id: string): Split | undefined {
 
 export function setPurpose(id: string, purpose: string): void {
   purposes.set(id, purpose);
+  // Best-effort durable write (KV on Workers) — purposes are display metadata.
+  void (async () => {
+    if (kv) {
+      try {
+        await kv.put("api:purposes:v1", JSON.stringify(Object.fromEntries(purposes)));
+      } catch {
+        /* non-fatal */
+      }
+    }
+  })();
+}
+
+const PURPOSE_KV_KEY = "api:purposes:v1";
+
+/** Load persisted purposes into memory (once per isolate). */
+async function ensurePurposesLoaded(): Promise<void> {
+  if (purposesLoaded || !kv) return;
+  purposesLoaded = true;
+  try {
+    const raw = await kv.get(PURPOSE_KV_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    for (const [k, v] of Object.entries(parsed)) {
+      if (!purposes.has(k)) purposes.set(k, v);
+    }
+  } catch {
+    /* non-fatal */
+  }
 }
 
 export function getPurpose(id: string): string | undefined {
