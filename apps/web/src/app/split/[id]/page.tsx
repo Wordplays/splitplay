@@ -61,6 +61,11 @@ export default function SplitDetailPage() {
     setSplit(s);
     setTrail(t);
     setLoading(false);
+    // Canonical URL: if opened via the legacy numeric id (/split/5), swap the
+    // address-bar URL to the stable public UUID once it is known.
+    if (s?.id && s.id !== id && /^\d+$/.test(id) && typeof window !== "undefined") {
+      window.history.replaceState(null, "", `/split/${s.id}`);
+    }
   }, [id]);
 
   useEffect(() => {
