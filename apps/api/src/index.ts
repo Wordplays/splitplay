@@ -155,7 +155,20 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
     },
   })
   .get("/stats", async () => {
-    // Landing-page live stats. TODO Phase 3: aggregate from indexer store.
+    // Proxy the indexer's aggregate (source of truth for landing-page stats).
+    // Prefer the service binding (internal, always allowed); fall back to
+    // HTTP for local dev. Zeros only when both are unavailable — never fake.
+    try {
+      const binding = (globalThis as { __INDEXER__?: { fetch: (input: string) => Promise<Response> } | null }).__INDEXER__;
+      const res = binding
+        ? await binding.fetch("https://internal/stats")
+        : await fetch(`${process.env.INDEXER_URL ?? "https://splitpay-indexer.dhanidwiputra371.workers.dev"}/stats`, {
+            signal: AbortSignal.timeout(8000),
+          });
+      if (res.ok) return (await res.json()) as Record<string, unknown>;
+    } catch {
+      /* indexer unavailable — fall through to zeros */
+    }
     return { splitsCreated: 0, totalDistributed: "0", activeSplits: 0 };
   }, {
     detail: {
@@ -210,6 +223,12 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
       ]);
 
       const [creator, token, totalAmount, deposited, expiresAt, participantCount, statusCode] = split;
+      // Unknown on-chain id: getSplit returns an all-zero struct — 404, not
+      // a fake split with a 0x0 creator.
+      if (creator === zeroAddress) {
+        set.status = 404;
+        return { error: "Split not found", detail: `No on-chain split with id ${numeric}.` };
+      }
       const weights = await Promise.all(
         participants.map(
           (p) =>
@@ -453,9 +472,14 @@ export type App = typeof app;
 // export the handler when actually running on Workers.
 export default isWorkers
   ? {
-      async fetch(request: Request, env: { STATE?: KVNamespace }): Promise<Response> {
+      async fetch(
+        request: Request,
+        env: { STATE?: KVNamespace; INDEXER?: { fetch: (input: string) => Promise<Response> } },
+      ): Promise<Response> {
         // Inject the durable KV binding (uuid<->numeric map + purposes).
         setKvNamespace((env.STATE as never) ?? null);
+        // Pass the indexer service binding through to route handlers.
+        (globalThis as { __INDEXER__?: unknown }).__INDEXER__ = env.INDEXER ?? null;
         return app.fetch(request);
       },
     }
