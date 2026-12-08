@@ -120,7 +120,9 @@ export async function fetchIdIndex(): Promise<{ mappings: Record<string, string>
 
 export async function createSplit(body: CreateSplitBody): Promise<CreateSplitResult> {
   try {
-    const res = await fetch(`${API_URL}/splits`, {
+    // Goes through the Next.js server route /api/splits, which injects the
+    // relayer API key server-side — the browser never sees the key.
+    const res = await fetch(`/api/splits`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),

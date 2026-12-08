@@ -27,8 +27,8 @@ export default function PlaygroundPage() {
     setRunning(true);
     setLog([]);
     try {
-      add(`POST /splits -> ...`);
-      const res = await fetch(`${API_URL}/splits`, {
+      add(`POST /splits (via server proxy) -> ...`);
+      const res = await fetch(`/api/splits`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

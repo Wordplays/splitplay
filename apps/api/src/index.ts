@@ -133,7 +133,7 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
   .use(cors({
     origin: process.env.CORS_ORIGIN ?? true, // true = echo any origin (dev); set explicit origin in prod
     methods: ["GET", "POST", "OPTIONS"],
-    allowedHeaders: ["content-type", "x-payment"],
+    allowedHeaders: ["content-type", "x-payment", "x-api-key"],
   }))
   .get("/health", () => ({
     status: "ok",
@@ -333,6 +333,25 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
   .post(
     "/splits",
     async ({ body, headers, set }) => {
+      // API-key gate: the relayer spends gas from the server wallet, so
+      // creation is never open to anonymous callers. Keys are set via
+      // `wrangler secret put API_KEYS` (comma-separated) — e.g.
+      //   API_KEYS="sk_live_xxx,sk_agent_yyy"
+      // Web UI traffic flows through its own server routes; direct API
+      // consumers (agents, integrations) must present `x-api-key`.
+      const validKeys = (process.env.API_KEYS ?? "")
+        .split(",")
+        .map((k) => k.trim())
+        .filter(Boolean);
+      const provided = headers["x-api-key"];
+      if (validKeys.length > 0 && (!provided || !validKeys.includes(provided))) {
+        set.status = 401;
+        return {
+          error: "Unauthorized",
+          detail: "Missing or invalid API key. Send it in the 'x-api-key' header.",
+        };
+      }
+
       const gate = x402Gate(headers);
       if (gate) {
         set.status = 402;

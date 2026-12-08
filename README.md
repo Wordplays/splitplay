@@ -5,18 +5,16 @@
 
 **Status:** 🚀 live on testnet — SplitVault deployed & verified on Aevum testnet, API + indexer + web deployed, SDK tested end-to-end.
 
-## Live Demo (public URLs)
+## Live Demo
 
 | Service | URL |
 |---|---|
 | **Web UI** | https://splitplay-two.vercel.app |
-| **API** | https://splitpay-api.dhanidwiputra371.workers.dev |
-| **API docs (Scalar, try-it-out)** | https://splitpay-api.dhanidwiputra371.workers.dev/openapi |
-| **Indexer** | https://splitpay-indexer.dhanidwiputra371.workers.dev |
 
 - Chain: QDay Aevum Testnet (id `44005`) · Explorer: https://explorer-test.qday.info
-- SplitVault: `0x8C07ee93faC385f15CaF644E9c976587ef6a1BF0` · tUSD8: `0x456569838f1d43009A91ebA4263147Afd7233483`
-- API + Indexer run on Cloudflare Workers (indexer polls chain every minute); Web on Vercel.
+- SplitVault: `0x77C46A3824f0395317d390B5C7d798AC5BEB4ec3` (v2 — payers ≠ payees) · [verified source](https://explorer-test.qday.info/address/0x77C46A3824f0395317d390B5C7d798AC5BEB4ec3#code)
+- tUSD8 (mock, open mint for testing): `0xc5F04ac39CD841B1eBC90Dc10E61665a0520062E`
+- The REST API and chain indexer run server-side (Cloudflare Workers); endpoints are private and access is gated by API keys — not listed in this public repo.
 
 ## Quick Start (one command)
 
@@ -44,32 +42,7 @@ Requirements: [Bun](https://bun.sh) ≥ 1.2 · (optional) [Foundry](https://getf
 cd packages/contracts && forge script script/DeployMock.s.sol --broadcast
 ```
 
-## Architecture
-
-```mermaid
-flowchart LR
-    subgraph Client
-        W[Web UI<br/>Next.js :3000]
-        A[AI Agent<br/>@splitpay/sdk]
-    end
-    subgraph Services
-        API[API + Relayer<br/>Elysia :3001]
-        IX[Indexer<br/>:3002]
-    end
-    subgraph Aevum Testnet 44005
-        V[SplitVault<br/>escrow]
-        T[tUSD8<br/>6-dec stablecoin]
-    end
-
-    W -->|HTTP| API
-    A -->|HTTP + x402| API
-    API -->|createSplit| V
-    API -->|pay 0.01 tUSD8<br/>EIP-3009| T
-    IX -->|poll events| V
-    W -.->|read status| IX
-```
-
-**Flow:** one HTTP call `POST /splits` → API's relayer submits `SplitVault.createSplit` → participants pay their exact weighted share into escrow → `distribute` settles everyone → indexer feeds live stats to the UI. Agents pay 0.01 tUSD8 per API call via x402 (HTTP 402 + EIP-3009 signed payment, no API keys).
+**Flow:** one HTTP call `POST /splits` → API's relayer submits `SplitVault.createSplit` → participants pay their exact weighted share into escrow → `distribute` settles everyone → indexer feeds live stats to the UI.
 
 ## Contracts (Aevum testnet, chain 44005)
 
@@ -121,12 +94,8 @@ Each app has `.env.example` with the real testnet addresses baked in — `./scri
 
 ## Documentation
 
-| Doc | What's inside |
-|---|---|
-| [PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) | Problem, solution, architecture, stack |
-| [ROADMAP.md](docs/ROADMAP.md) | Execution plan, phases, evidence log |
-| [DESIGN.md](docs/DESIGN.md) | Minimal Ink design system |
-| [HACKATHON_REFERENCE.md](docs/HACKATHON_REFERENCE.md) | Challenge rules & judging criteria |
+Project docs (design system, roadmap, challenge reference, video prompts) live in
+`/docs` — kept out of the public repo. See the web app itself for the product experience.
 
 ## License
 
