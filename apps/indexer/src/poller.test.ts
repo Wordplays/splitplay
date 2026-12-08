@@ -53,7 +53,7 @@ describe("poller store logic", () => {
     expect(getStore().get("1")!.status).toBe("settled");
     const s = stats();
     expect(s.splitsCreated).toBe(1);
-    expect(s.totalDistributed).toBe("100"); // 50 + 50 deposited across tests
+    expect(s.totalDistributed).toBe("100000000"); // raw base units (100 tUSD8, 6 decimals)
   });
 
   test("refreshDerivedStatus marks waiting past expiry as expired", () => {

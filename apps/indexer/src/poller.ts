@@ -1,5 +1,3 @@
-import { formatUnits } from "viem";
-
 /** Minimal shape of a decoded event log we care about. */
 interface DecodedLog {
   eventName: string;
@@ -262,7 +260,10 @@ export function stats(): { splitsCreated: number; totalDistributed: string; acti
   }
   return {
     splitsCreated: store.size,
-    totalDistributed: formatUnits(totalDistributed, 6),
+    // Raw base units (6 decimals) — same convention as SplitRecord fields.
+    // Consumers (landing page) apply formatUnits/fmtUsd themselves; returning
+    // human units here caused a double-division (10,000 tUSD8 shown as 0.01).
+    totalDistributed: totalDistributed.toString(),
     activeSplits: active,
   };
 }
