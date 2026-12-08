@@ -10,14 +10,20 @@ import { fetchStats, fetchRecentSplits, type IndexerStats, type IndexerSplit } f
 export default function Home() {
   const [stats, setStats] = useState<IndexerStats | null>(null);
   const [recent, setRecent] = useState<IndexerSplit[]>([]);
-  const [apiUp, setApiUp] = useState<boolean | null>(null);
 
   useEffect(() => {
-    fetchStats().then(setStats);
-    fetchRecentSplits().then(setRecent);
-    fetch("/api-health")
-      .then((r) => setApiUp(r.ok))
-      .catch(() => setApiUp(false));
+    let alive = true;
+    const load = () => {
+      fetchStats().then((s) => alive && setStats(s));
+      fetchRecentSplits().then((r) => alive && setRecent(r));
+    };
+    load();
+    // Stats live on-chain — poll so the landing page updates without a reload.
+    const id = setInterval(load, 15000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
   }, []);
 
   const live = !!stats && stats.splitsCreated > 0;
@@ -73,9 +79,11 @@ export default function Home() {
             <StatItem label="Active splits" value={stats ? String(stats.activeSplits) : "…"} live={live} />
             <StatItem label="Settlement finality" value="~1.4s · QDay Aevum" />
           </div>
-          {!live && stats && (
+          {!live && (
             <p className="mt-3 text-xs text-subtle">
-              Indexer connected{apiUp === false ? " · API offline (run `bun dev` for apps/api + apps/indexer)" : ""} — stats go live with the first on-chain split.
+              {stats
+                ? "Indexer connected — stats go live with the first on-chain split."
+                : "Indexer offline — live stats unavailable right now."}
             </p>
           )}
         </div>

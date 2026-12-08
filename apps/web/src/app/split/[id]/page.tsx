@@ -263,6 +263,16 @@ export default function SplitDetailPage() {
                 {txBusy === "distribute" ? "Distributing…" : "Distribute funds"}
               </button>
             )}
+            {status === "waiting" && address?.toLowerCase() === split?.creator.toLowerCase() && split && !split.participants.every((p) => p.paid) && (
+              <p className="text-center text-xs text-subtle">
+                Waiting for all deposits — the Distribute button unlocks for you (the creator) once everyone has paid.
+              </p>
+            )}
+            {status === "waiting" && address && split && address.toLowerCase() !== split.creator.toLowerCase() && (
+              <p className="text-center text-xs text-subtle">
+                Distribution is handled by the split creator once all deposits are in.
+              </p>
+            )}
             {status === "expired" && address && (
               <button onClick={() => action("refund")} disabled={txBusy !== null} className="btn-ghost h-12 w-full">
                 {txBusy === "refund" ? "Requesting refund…" : "Claim refund"}

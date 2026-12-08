@@ -80,15 +80,11 @@ async function getJson<T>(url: string, fallback: T): Promise<T> {
   }
 }
 
-export async function fetchStats(): Promise<IndexerStats> {
-  return getJson<IndexerStats>(
-    `${API_URL}/stats`,
-    await getJson<IndexerStats>(`${INDEXER_URL}/stats`, {
-      splitsCreated: 0,
-      totalDistributed: "0",
-      activeSplits: 0,
-    }),
-  );
+export async function fetchStats(): Promise<IndexerStats | null> {
+  // The indexer is the source of truth for aggregate stats (the API store
+  // only caches individual splits). `null` signals the indexer is unreachable
+  // so the landing page can show an offline note instead of fake zeros.
+  return getJson<IndexerStats | null>(`${INDEXER_URL}/stats`, null);
 }
 
 export async function fetchSplit(id: string): Promise<ApiSplit | null> {

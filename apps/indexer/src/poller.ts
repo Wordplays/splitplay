@@ -40,6 +40,8 @@ export interface SplitRecord {
 
 const store = new Map<string, SplitRecord>();
 let lastProcessedBlock = 0n;
+/** Polls since the last KV checkpoint — used to pace the hourly keepalive write. */
+let pollCount = 0;
 
 /**
  * Durable state (Cloudflare Workers KV).
@@ -160,8 +162,14 @@ export async function pollOnce(vaultAddress: string = VAULT_ADDR): Promise<{
     chunks += 1n;
   }
   lastProcessedBlock = lastProcessed;
-  // Durable write-through: next isolate (HTTP or cron) resumes from here.
-  await persist();
+  // Durable write-through — but ONLY when something actually changed.
+  // Cloudflare KV free tier caps writes at 1,000/day; persisting on every
+  // cron tick (~1,440/day) blew through that. Persist on events (real state
+  // change) plus an hourly keepalive checkpoint; a cold start simply re-polls
+  // from the last watermark (pollOnce is idempotent, so that is safe).
+  if (total > 0 || (++pollCount % 60 === 0)) {
+    await persist();
+  }
   // Budget exhausted before reaching head? Return the actual processed range;
   // the next invocation (cron fires every minute) resumes from the watermark.
   if (cursor <= head) {
