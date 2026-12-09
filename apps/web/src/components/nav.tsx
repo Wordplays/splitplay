@@ -8,6 +8,7 @@ import { useWallet, short } from "@/lib/wallet";
 const NAV_LINKS = [
   { href: "/split/new", label: "Start a split" },
   { href: "/splits", label: "My splits" },
+  { href: "/explore", label: "Explore" },
   { href: "/api-playground", label: "API Playground" },
   { href: "/settings/safety", label: "Safety" },
 ];
