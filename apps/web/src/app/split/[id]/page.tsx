@@ -76,6 +76,17 @@ export default function SplitDetailPage() {
 
   const myShare = useMemo(() => split?.participants.find((p) => p.address.toLowerCase() === address?.toLowerCase()), [split, address]);
   const paidCount = split?.participants.filter((p) => p.paid).length ?? 0;
+  const isCreator = Boolean(address && split && address.toLowerCase() === split.creator.toLowerCase());
+  /** What this wallet actually paid into the split (0 when it never deposited). */
+  const myDeposit = useMemo(
+    () =>
+      (trail?.refunds ?? []).length > 0
+        ? 0n // already refunded
+        : (trail?.deposits ?? [])
+            .filter((d) => d.payer.toLowerCase() === address?.toLowerCase())
+            .reduce((a, d) => a + BigInt(d.amount || "0"), 0n),
+    [trail, address],
+  );
 
   const totalWeights = useMemo(
     () => (split?.participants ?? []).reduce((a, p) => a + p.weightBps, 0),
@@ -284,10 +295,20 @@ export default function SplitDetailPage() {
                 Distribution is handled by the split creator once all deposits are in.
               </p>
             )}
-            {status === "expired" && address && (
+            {status === "expired" && address && isCreator && (
               <button onClick={() => action("refund")} disabled={txBusy !== null} className="btn-ghost h-12 w-full">
                 {txBusy === "refund" ? "Requesting refund…" : "Claim refund"}
               </button>
+            )}
+            {status === "expired" && address && !isCreator && myDeposit > 0n && (
+              <button onClick={() => action("refund")} disabled={txBusy !== null} className="btn-ghost h-12 w-full">
+                {txBusy === "refund" ? "Requesting refund…" : "Claim refund"}
+              </button>
+            )}
+            {status === "expired" && address && !isCreator && myDeposit === 0n && (
+              <p className="text-center text-xs text-subtle">
+                Nothing to refund — only wallets that paid into this split (or its creator) can trigger the refund, and everyone who paid gets their share back automatically.
+              </p>
             )}
             {!address && (
               <button onClick={connect} disabled={!hasWallet} className="btn-action h-12 w-full">
