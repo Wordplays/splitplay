@@ -130,6 +130,17 @@ export function numericIdFor(id: string): string | null {
 }
 
 /**
+ * Resolve any id (UUID or numeric) to the numeric on-chain id, awaiting the
+ * persisted id-map first. The sync variant can miss on a cold isolate whose
+ * KV load hasn't completed — a UUID lookup would 404 spuriously (seen in
+ * production right after deploys). Always prefer this in request handlers.
+ */
+export async function numericIdForAsync(id: string): Promise<string | null> {
+  await ensureLoaded();
+  return numericIdFor(id);
+}
+
+/**
  * Full numeric -> UUID map (for the web "My splits" page, which reads split
  * facts from the indexer — keyed by numeric id — but needs public UUIDs).
  * Optionally merges extra purposes keyed by numeric id.

@@ -17,6 +17,7 @@ import {
   setPurpose,
   publicIdFor,
   numericIdFor,
+  numericIdForAsync,
   splitStatusFromChain,
   makeParticipants,
   setKvNamespace,
@@ -197,8 +198,9 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
   .get(
     "/splits/:id",
     async ({ params: { id }, set }) => {
-      // Accept public UUID or legacy numeric id.
-      const numeric = numericIdFor(id);
+      // Accept public UUID or legacy numeric id. Await the persisted id-map
+      // first — on a cold isolate the sync lookup misses and would 404.
+      const numeric = await numericIdForAsync(id);
       if (!numeric) {
         set.status = 404;
         return { error: "Split not found", detail: `Unknown split id ${id}.` };
@@ -338,13 +340,16 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
       // `wrangler secret put API_KEYS` (comma-separated) — e.g.
       //   API_KEYS="sk_live_xxx,sk_agent_yyy"
       // Web UI traffic flows through its own server routes; direct API
-      // consumers (agents, integrations) must present `x-api-key`.
+      // consumers (agents, integrations) must present `x-api-key` — or an
+      // x402 payment header, which is itself proof of authorized, paid usage.
       const validKeys = (process.env.API_KEYS ?? "")
         .split(",")
         .map((k) => k.trim())
         .filter(Boolean);
       const provided = headers["x-api-key"];
-      if (validKeys.length > 0 && (!provided || !validKeys.includes(provided))) {
+      const paidViaX402 = Boolean(headers["x-payment"]);
+      const keyOk = validKeys.length === 0 || (Boolean(provided) && validKeys.includes(provided));
+      if (!keyOk && !paidViaX402) {
         set.status = 401;
         return {
           error: "Unauthorized",
