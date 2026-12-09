@@ -31,6 +31,10 @@ export interface SplitRecord {
   expiresAt: number;
   participantCount: number;
   status: "waiting" | "settled" | "refunded" | "expired";
+  /** Payer addresses read from SplitVault.getParticipants (may be empty for old records). */
+  participants?: string[];
+  /** Payee addresses read from SplitVault.getPayees (may be empty for old records). */
+  payees?: string[];
   deposits: Array<{ payer: string; amount: string; txHash: string; txUrl: string }>;
   distributions: Array<{ recipient: string; amount: string; txHash: string }>;
   refunds: Array<{ payer: string; amount: string; txHash: string }>;
@@ -62,7 +66,7 @@ export function setKvNamespace(ns: KVLike | null): void {
   kv = ns;
 }
 
-const KV_KEY = "state:v1";
+const KV_KEY = "state:v2";
 
 interface PersistedState {
   splits: Record<string, SplitRecord>;
@@ -151,9 +155,14 @@ export async function pollOnce(vaultAddress: string = VAULT_ADDR): Promise<{
       fromBlock: cursor,
       toBlock: to,
     });
+    const enrichments: Promise<void>[] = [];
     for (const log of logs) {
-      processLog(log as unknown as DecodedLog);
+      const maybeEnrich = processLog(log as unknown as DecodedLog, vaultAddress);
+      if (maybeEnrich) enrichments.push(maybeEnrich);
     }
+    // Participant/payee reads are async — finish them before persisting so
+    // the KV snapshot is complete.
+    await Promise.all(enrichments);
     total += logs.length;
     lastProcessed = to;
     cursor = to + 1n;
@@ -177,27 +186,35 @@ export async function pollOnce(vaultAddress: string = VAULT_ADDR): Promise<{
   return { fromBlock: Number(fromBlock), toBlock: Number(head), events: total };
 }
 
-function processLog(log: DecodedLog): void {
+function processLog(log: DecodedLog, vaultAddress: string = VAULT_ADDR): Promise<void> | null {
   const txHash = log.transactionHash ?? "0x0";
   const args = log.args as Record<string, unknown>;
 
   switch (log.eventName) {
     case "SplitCreated": {
       const id = String(args.splitId);
+      // The SplitCreated event only carries a participant count, but
+      // My-splits filtering needs the actual payer/payee addresses.
+      // Store the record synchronously now, then enrich it with the
+      // on-chain getParticipants/getPayees lists (best-effort — on RPC
+      // failure the arrays stay empty and the web falls back to
+      // creator/deposits-based filtering).
       store.set(id, {
         id,
-        creator: String(args.creator),
+        creator: String(args.creator).toLowerCase(),
         token: String(args.token),
         totalAmount: String(args.totalAmount),
         deposited: "0",
         expiresAt: Number(args.expiresAt),
         participantCount: Number(args.participantCount),
         status: "waiting",
+        participants: [],
+        payees: [],
         deposits: [],
         distributions: [],
         refunds: [],
       });
-      break;
+      return enrichParticipants(id, BigInt(id), vaultAddress);
     }
     case "Deposited": {
       const rec = store.get(String(args.splitId));
@@ -229,6 +246,45 @@ function processLog(log: DecodedLog): void {
       rec.status = "settled";
       break;
     }
+  }
+  return null;
+}
+
+const PARTICIPANT_ABI = [
+  {
+    type: "function",
+    name: "getParticipants",
+    inputs: [{ name: "splitId", type: "uint256" }],
+    outputs: [{ name: "", type: "address[]" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "getPayees",
+    inputs: [{ name: "splitId", type: "uint256" }],
+    outputs: [{ name: "", type: "address[]" }],
+    stateMutability: "view",
+  },
+] as const;
+
+/**
+ * Fill in participants/payees for a split by reading the vault directly.
+ * Resolves silently on failure (arrays stay empty; web falls back to
+ * creator + deposits filtering).
+ */
+async function enrichParticipants(id: string, splitId: bigint, vaultAddress: string): Promise<void> {
+  const rec = store.get(id);
+  if (!rec) return;
+  try {
+    const addr = vaultAddress as `0x${string}`;
+    const [participants, payees] = await Promise.all([
+      publicClient.readContract({ address: addr, functionName: "getParticipants", args: [splitId], abi: PARTICIPANT_ABI }),
+      publicClient.readContract({ address: addr, functionName: "getPayees", args: [splitId], abi: PARTICIPANT_ABI }),
+    ]);
+    rec.participants = (participants as unknown as string[]).map((a) => a.toLowerCase());
+    rec.payees = (payees as unknown as string[]).map((a) => a.toLowerCase());
+  } catch (err) {
+    console.error(`[indexer] participant read failed for split ${id}:`, err instanceof Error ? err.message : err);
   }
 }
 

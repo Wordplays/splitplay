@@ -7,6 +7,24 @@ import { useWallet, fmtUsd, short } from "@/lib/wallet";
 import { fetchRecentSplits, fetchIdIndex, type IndexerSplit } from "@/lib/api";
 
 /** My splits — design export Screen 4. Reads indexed splits, filters by wallet. */
+
+/**
+ * A split "belongs" to the wallet when the wallet created it, is a listed
+ * payer (participant) or a payee (merchant split) — i.e. the wallet has any
+ * stake in it. Falls back to deposits/distributions when the indexer record
+ * predates participant enrichment.
+ */
+function isRelated(
+  s: Pick<IndexerSplit, "creator" | "participants" | "payees" | "deposits" | "distributions">,
+  me: string,
+): boolean {
+  if (s.creator.toLowerCase() === me) return true;
+  if (s.participants?.some((a) => a.toLowerCase() === me)) return true;
+  if (s.payees?.some((a) => a.toLowerCase() === me)) return true;
+  if (s.deposits.some((d) => d.payer.toLowerCase() === me)) return true;
+  if (s.distributions.some((d) => d.recipient.toLowerCase() === me)) return true;
+  return false;
+}
 export default function MySplitsPage() {
   const { address, hasWallet, connect } = useWallet();
   const [splits, setSplits] = useState<IndexerSplit[]>([]);
@@ -27,17 +45,19 @@ export default function MySplitsPage() {
   const counts = useMemo(() => {
     if (!address) return { all: 0, mine: 0, part: 0 };
     const me = address.toLowerCase();
-    const mine = splits.filter((s) => s.creator.toLowerCase() === me).length;
-    const part = splits.filter((s) => s.deposits.some((d) => d.payer.toLowerCase() === me)).length;
-    return { all: splits.length, mine, part };
+    const related = splits.filter((s) => isRelated(s, me));
+    const mine = related.filter((s) => s.creator.toLowerCase() === me).length;
+    const part = related.filter((s) => s.creator.toLowerCase() !== me).length;
+    return { all: related.length, mine, part };
   }, [splits, address]);
 
   const filtered = useMemo(() => {
     if (!address) return [];
     const me = address.toLowerCase();
     return splits.filter((s) => {
+      if (!isRelated(s, me)) return false;
       if (tab === "mine") return s.creator.toLowerCase() === me;
-      if (tab === "part") return s.deposits.some((d) => d.payer.toLowerCase() === me);
+      if (tab === "part") return s.creator.toLowerCase() !== me;
       return true;
     });
   }, [splits, address, tab]);
@@ -45,13 +65,16 @@ export default function MySplitsPage() {
   const portfolio = useMemo(() => {
     let activeEscrow = 0n;
     let totalSettled = 0n;
+    if (!address) return { activeEscrow, totalSettled };
+    const me = address.toLowerCase();
     for (const s of splits) {
+      if (!isRelated(s, me)) continue;
       const amt = BigInt(s.totalAmount || "0");
       if (s.status === "waiting") activeEscrow += amt;
       if (s.status === "settled") totalSettled += amt;
     }
     return { activeEscrow, totalSettled };
-  }, [splits]);
+  }, [splits, address]);
 
   return (
     <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-12 md:px-[120px] md:pb-16">

@@ -65,6 +65,8 @@ export interface IndexerSplit {
   expiresAt: number;
   participantCount: number;
   status: string;
+  participants?: string[];
+  payees?: string[];
   deposits: Array<{ payer: string; amount: string; txHash: string; txUrl: string }>;
   distributions: Array<{ recipient: string; amount: string; txHash: string }>;
   refunds: Array<{ payer: string; amount: string; txHash: string }>;

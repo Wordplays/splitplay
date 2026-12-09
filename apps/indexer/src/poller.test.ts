@@ -19,7 +19,7 @@ describe("poller store logic", () => {
 
     const rec = getStore().get("1");
     expect(rec).toBeDefined();
-    expect(rec!.creator).toBe("0xAAA");
+    expect(rec!.creator).toBe("0xaaa"); // normalized lowercase
     expect(rec!.totalAmount).toBe("100000000");
     expect(rec!.status).toBe("waiting");
     expect(rec!.deposits).toHaveLength(0);
