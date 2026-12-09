@@ -28,6 +28,7 @@ export const API_FEE_PER_REQUEST = 10_000n; // 0.01 * 1e6
 
 /** Default split expiry options, in seconds. */
 export const EXPIRY_OPTIONS = {
+  tenMinutes: 10 * 60,
   oneHour: 60 * 60,
   oneDay: 60 * 60 * 24,
   threeDays: 60 * 60 * 24 * 3,

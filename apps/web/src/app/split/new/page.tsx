@@ -32,7 +32,7 @@ export default function NewSplitPage() {
    *  Empty = payers receive their own shares back (classic pool). */
   const [payee, setPayee] = useState("");
   const [newAddr, setNewAddr] = useState("");
-  const [expiryHours, setExpiryHours] = useState<24 | 1 | 72>(24);
+  const [expiryHours, setExpiryHours] = useState<number>(24);
   const [splitMode, setSplitMode] = useState<"equal" | "custom">("custom");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ txHash: string; splitId?: string; error?: string; detail?: string } | null>(null);
@@ -300,7 +300,7 @@ export default function NewSplitPage() {
                 <div>
                   <h2 className="text-[18px] font-extrabold text-ink">Expiry &amp; auto-refund</h2>
                   <div className="mt-3 flex gap-2">
-                    {([1, 24, 72] as const).map((h) => (
+                    {([10 / 60, 1, 24, 72] as const).map((h) => (
                       <button
                         key={h}
                         type="button"
@@ -311,7 +311,7 @@ export default function NewSplitPage() {
                             : "border-line bg-canvas text-subtle hover:text-ink"
                         }`}
                       >
-                        {h}h
+                        {h < 1 ? "10m" : `${h}h`}
                       </button>
                     ))}
                   </div>
@@ -326,7 +326,7 @@ export default function NewSplitPage() {
                     <Row k="Purpose" v={purpose || "—"} />
                     <Row k="Total" v={`${fmtUsd(BigInt(Math.round(amountNum * 1e6)))} tUSD8`} />
                     <Row k="Participants" v={String(participants.length)} />
-                    <Row k="Expiry" v={`${expiryHours}h (auto-refund)`} />
+                    <Row k="Expiry" v={`${expiryHours < 1 ? "10 minutes" : `${expiryHours}h`} (auto-refund)`} />
                     <Row k="SplitPay fee" v="0.01 tUSD8 per API call — this UI is free" />
                   </dl>
                 </div>

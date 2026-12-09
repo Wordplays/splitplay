@@ -96,6 +96,7 @@ const CreateSplitBody = t.Object({
     ),
   ),
   expirySeconds: t.Union([
+    t.Literal(EXPIRY_OPTIONS.tenMinutes),
     t.Literal(EXPIRY_OPTIONS.oneHour),
     t.Literal(EXPIRY_OPTIONS.oneDay),
     t.Literal(EXPIRY_OPTIONS.threeDays),
@@ -466,7 +467,7 @@ const app = new Elysia({ name: "splitpay-api", aot: false })
         summary: "Create a split",
         description:
           "Creates a split on SplitVault via the relayer wallet (no gas needed for the caller). " +
-          "Payer weights are in basis points and MUST sum to 10000. expirySeconds: 3600 (1h), 86400 (1d), or 259200 (3d). " +
+          "Payer weights are in basis points and MUST sum to 10000. expirySeconds: 600 (10m), 3600 (1h), 86400 (1d), or 259200 (3d). " +
           "Optional `payees`: who receives the funds on settle (also bps, sum 10000). Omit it and payers receive " +
           "their own shares back (classic pool). Use payees for e.g. a merchant wallet. " +
           "Returns a public UUID (`splitId`) to use everywhere, plus the on-chain numericId and txHash. " +
